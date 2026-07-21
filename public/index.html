@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ascend — AI Career Suite</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+:root{
+  --ink:#0A1128;          /* midnight navy */
+  --ink-2:#111A3C;
+  --paper:#FFFFFF;
+  --mist:#AEB8D6;
+  --line:rgba(174,184,214,.18);
+  --aurora-a:#39D6C0;     /* glacial teal */
+  --aurora-b:#7C6CFF;     /* violet drift */
+  --ember:#FFB65C;        /* summit amber */
+  --danger:#FF7A8A;
+  --radius:14px;
+  --font-display:'Sora',sans-serif;
+  --font-body:'Inter',sans-serif;
+  --font-mono:'JetBrains Mono',monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{
+  font-family:var(--font-body);
+  background:var(--ink);
+  color:#EAF0FF;
+  min-height:100vh;
+  overflow-x:hidden;
+}
+#sky{position:fixed;inset:0;z-index:0;display:block}
+.wrap{position:relative;z-index:1;max-width:1180px;margin:0 auto;padding:28px 22px 90px}
+
+/* ---------- header ---------- */
+header{display:flex;align-items:center;gap:16px;margin-bottom:10px}
+.logo{width:62px;height:62px;flex:none;filter:drop-shadow(0 6px 22px rgba(57,214,192,.4));transition:transform .35s ease}
+.logo:hover{transform:translateY(-2px) rotate(-2deg)}
+.logo .peak{stroke-dasharray:110;stroke-dashoffset:110;animation:draw 1.3s cubic-bezier(.5,0,.2,1) forwards .25s}
+.logo .tip{stroke-dasharray:40;stroke-dashoffset:40;animation:draw .5s ease forwards 1.35s}
+.logo .floor{stroke-dasharray:44;stroke-dashoffset:44;animation:draw .8s ease forwards 0s}
+.logo .beacon{opacity:0;transform-origin:58px 19px;animation:pop .55s cubic-bezier(.3,1.6,.5,1) forwards 1.75s}
+.logo .halo{opacity:0;transform-origin:58px 19px;animation:pop .55s ease forwards 1.8s,breathe 3.2s ease-in-out infinite 2.4s}
+.logo .ring{transform-origin:38px 38px;animation:orbit 16s linear infinite}
+@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes pop{from{opacity:0;transform:scale(.2)}to{opacity:1;transform:scale(1)}}
+@keyframes breathe{0%,100%{opacity:.55;transform:scale(1)}50%{opacity:1;transform:scale(1.25)}}
+@keyframes orbit{to{transform:rotate(360deg)}}
+.brand h1{font-family:var(--font-display);font-weight:800;font-size:30px;letter-spacing:.06em}
+.brand h1 span{background:linear-gradient(90deg,var(--aurora-a),var(--aurora-b));-webkit-background-clip:text;background-clip:text;color:transparent}
+.brand p{color:var(--mist);font-size:13px;letter-spacing:.14em;text-transform:uppercase;font-family:var(--font-mono)}
+.hero-line{font-family:var(--font-display);font-size:clamp(20px,3vw,28px);font-weight:600;margin:26px 0 6px;max-width:760px;line-height:1.35}
+.hero-sub{color:var(--mist);font-size:14.5px;max-width:700px;line-height:1.6;margin-bottom:30px}
+
+/* ---------- tabs ---------- */
+.tabs{display:flex;gap:10px;margin-bottom:26px;flex-wrap:wrap}
+.tab-btn{
+  font-family:var(--font-display);font-weight:600;font-size:14.5px;letter-spacing:.02em;
+  padding:12px 22px;border-radius:999px;border:1px solid var(--line);
+  background:rgba(17,26,60,.55);color:var(--mist);cursor:pointer;backdrop-filter:blur(8px);
+  transition:all .25s ease;
+}
+.tab-btn:hover{color:#fff;border-color:rgba(57,214,192,.5)}
+.tab-btn.active{
+  color:var(--ink);background:linear-gradient(90deg,var(--aurora-a),var(--aurora-b));
+  border-color:transparent;box-shadow:0 6px 24px rgba(124,108,255,.35);
+}
+.module{display:none;animation:rise .45s ease}
+.module.on{display:block}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+
+/* ---------- cards ---------- */
+.card{
+  background:rgba(17,26,60,.62);backdrop-filter:blur(12px);
+  border:1px solid var(--line);border-radius:var(--radius);
+  padding:24px;margin-bottom:20px;
+}
+.card h2{font-family:var(--font-display);font-size:17px;font-weight:700;margin-bottom:4px;display:flex;align-items:center;gap:10px}
+.card h2 .step{
+  font-family:var(--font-mono);font-size:11px;color:var(--ink);font-weight:500;
+  background:linear-gradient(90deg,var(--aurora-a),var(--ember));
+  border-radius:6px;padding:3px 7px;letter-spacing:.05em;
+}
+.card .hint{color:var(--mist);font-size:13px;margin-bottom:16px;line-height:1.5}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media(max-width:860px){.grid{grid-template-columns:1fr}}
+
+/* ---------- inputs ---------- */
+.drop{
+  border:1.5px dashed rgba(174,184,214,.4);border-radius:var(--radius);
+  padding:30px 18px;text-align:center;cursor:pointer;transition:all .25s ease;
+  color:var(--mist);font-size:14px;
+}
+.drop:hover,.drop.over{border-color:var(--aurora-a);background:rgba(57,214,192,.06);color:#fff}
+.drop strong{color:#fff}
+.drop .ok{color:var(--aurora-a);font-weight:600;word-break:break-all}
+textarea,select,input[type=number]{
+  width:100%;background:rgba(10,17,40,.7);border:1px solid var(--line);
+  border-radius:10px;color:#EAF0FF;font-family:var(--font-body);font-size:14px;
+  padding:12px 14px;resize:vertical;outline:none;transition:border .2s;
+}
+textarea:focus,select:focus,input:focus{border-color:var(--aurora-b)}
+textarea{min-height:170px;line-height:1.55}
+label.fld{display:block;font-family:var(--font-mono);font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--mist);margin:14px 0 7px}
+select option{background:var(--ink-2);color:#EAF0FF}
+
+/* ---------- buttons ---------- */
+.btn{
+  font-family:var(--font-display);font-weight:700;font-size:15px;letter-spacing:.03em;
+  border:none;border-radius:12px;padding:14px 28px;cursor:pointer;
+  transition:transform .18s ease,box-shadow .18s ease,opacity .2s;
+  display:inline-flex;align-items:center;gap:9px;
+}
+.btn:active{transform:scale(.97)}
+.btn-hero{
+  color:var(--ink);background:linear-gradient(92deg,var(--aurora-a),var(--aurora-b) 60%,var(--ember));
+  background-size:200% 100%;box-shadow:0 8px 30px rgba(57,214,192,.3);
+  animation:shimmer 5s linear infinite;font-size:16px;
+}
+@keyframes shimmer{0%{background-position:0 0}50%{background-position:100% 0}100%{background-position:0 0}}
+.btn-hero:hover{transform:translateY(-2px);box-shadow:0 12px 38px rgba(124,108,255,.45)}
+.btn-hero:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.btn-ghost{
+  background:transparent;border:1px solid var(--line);color:var(--mist);
+  font-size:13px;padding:9px 16px;border-radius:9px;font-weight:600;
+}
+.btn-ghost:hover{color:#fff;border-color:var(--aurora-a)}
+.btn-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+
+/* ---------- results / editors ---------- */
+.doc-tabs{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+.doc-tab{
+  font-family:var(--font-mono);font-size:12px;letter-spacing:.06em;
+  padding:8px 14px;border-radius:8px;border:1px solid var(--line);
+  background:transparent;color:var(--mist);cursor:pointer;transition:all .2s;
+}
+.doc-tab.active{background:rgba(57,214,192,.14);color:var(--aurora-a);border-color:rgba(57,214,192,.5)}
+.paper{
+  background:var(--paper);color:#1c2333;border-radius:10px;
+  padding:44px 52px;min-height:420px;max-height:640px;overflow:auto;
+  font-family:Georgia,'Times New Roman',serif;font-size:14.5px;line-height:1.6;
+  box-shadow:0 18px 50px rgba(0,0,0,.45);outline:none;
+}
+@media(max-width:640px){.paper{padding:26px 20px}}
+.paper h1{font-family:Arial,Helvetica,sans-serif;font-size:24px;margin-bottom:2px;color:#0A1128}
+.paper h2{font-family:Arial,Helvetica,sans-serif;font-size:13.5px;text-transform:uppercase;letter-spacing:.08em;color:#0A1128;border-bottom:1.5px solid #0A1128;padding-bottom:3px;margin:20px 0 8px}
+.paper p{margin:7px 0}
+.paper ul{margin:6px 0 10px 20px}
+.paper li{margin:4px 0}
+.paper:focus{box-shadow:0 0 0 3px rgba(124,108,255,.55),0 18px 50px rgba(0,0,0,.45)}
+.edit-note{font-family:var(--font-mono);font-size:11px;color:var(--ember);margin:10px 0 12px;letter-spacing:.05em}
+
+/* ---------- merge module ---------- */
+.file-list{list-style:none;margin-top:16px}
+.file-list li{
+  display:flex;align-items:center;gap:12px;padding:11px 14px;margin-bottom:8px;
+  background:rgba(10,17,40,.6);border:1px solid var(--line);border-radius:10px;font-size:13.5px;
+}
+.file-list .fname{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file-list .fsize{font-family:var(--font-mono);font-size:11px;color:var(--mist)}
+.icon-btn{background:none;border:1px solid var(--line);color:var(--mist);border-radius:7px;width:28px;height:28px;cursor:pointer;font-size:13px;line-height:1;transition:all .2s}
+.icon-btn:hover{color:#fff;border-color:var(--aurora-a)}
+.icon-btn.del:hover{color:var(--danger);border-color:var(--danger)}
+.size-opts{display:flex;gap:9px;flex-wrap:wrap;margin:8px 0 4px}
+.size-chip{
+  padding:9px 16px;border-radius:999px;border:1px solid var(--line);cursor:pointer;
+  font-size:13px;color:var(--mist);background:transparent;transition:all .2s;font-family:var(--font-body);
+}
+.size-chip.active{color:var(--ink);background:var(--ember);border-color:transparent;font-weight:600}
+#customMb{max-width:160px;display:none;margin-top:10px}
+
+/* ---------- status / toast ---------- */
+.status{display:none;align-items:center;gap:12px;margin-top:18px;color:var(--mist);font-size:14px}
+.status.on{display:flex}
+.orbit{width:22px;height:22px;border-radius:50%;border:2.5px solid rgba(174,184,214,.25);border-top-color:var(--aurora-a);animation:spin .8s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.toast{
+  position:fixed;bottom:26px;left:50%;transform:translateX(-50%) translateY(80px);
+  background:#EAF0FF;color:var(--ink);font-weight:600;font-size:14px;
+  padding:13px 24px;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.5);
+  transition:transform .35s cubic-bezier(.2,1.2,.4,1);z-index:50;max-width:90vw;
+}
+.toast.show{transform:translateX(-50%) translateY(0)}
+.toast.err{background:var(--danger);color:#fff}
+.result-meta{font-family:var(--font-mono);font-size:12px;color:var(--aurora-a);margin-top:14px}
+footer{margin-top:60px;text-align:center;color:var(--mist);font-size:12px;font-family:var(--font-mono);letter-spacing:.06em}
+@media (prefers-reduced-motion: reduce){
+  *{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important}
+}
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+<div class="wrap">
+
+<header>
+  <svg class="logo" viewBox="0 0 76 76" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Ascend logo">
+    <defs>
+      <linearGradient id="lg" x1="0" y1="76" x2="76" y2="0">
+        <stop offset="0" stop-color="#39D6C0"/><stop offset=".55" stop-color="#5BA8E8"/><stop offset="1" stop-color="#7C6CFF"/>
+      </linearGradient>
+      <linearGradient id="lgSoft" x1="0" y1="0" x2="76" y2="76">
+        <stop offset="0" stop-color="#7C6CFF" stop-opacity=".22"/><stop offset="1" stop-color="#39D6C0" stop-opacity=".12"/>
+      </linearGradient>
+      <radialGradient id="glow" cx=".5" cy=".5" r=".5">
+        <stop offset="0" stop-color="#FFB65C"/><stop offset=".55" stop-color="#FFB65C" stop-opacity=".55"/><stop offset="1" stop-color="#FFB65C" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <!-- badge -->
+    <rect x="4" y="4" width="68" height="68" rx="20" fill="url(#lgSoft)" stroke="url(#lg)" stroke-opacity=".45" stroke-width="1.4"/>
+    <!-- orbiting ring -->
+    <g class="ring"><circle cx="38" cy="38" r="30" stroke="url(#lg)" stroke-width="1.6" stroke-dasharray="4 9" stroke-linecap="round" opacity=".65"/></g>
+    <!-- candlestick baseline: the market floor -->
+    <path class="floor" d="M17 56 H59" stroke="#AEB8D6" stroke-opacity=".5" stroke-width="1.6" stroke-linecap="round"/>
+    <!-- ascent line -->
+    <path class="peak" d="M18 52 L30 39 L37 45 L54 26" stroke="url(#lg)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- arrowhead -->
+    <path class="tip" d="M44.5 24.5 L55.5 24.5 L55.5 35.5" stroke="url(#lg)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <!-- summit beacon -->
+    <circle class="halo" cx="58" cy="19" r="10" fill="url(#glow)"/>
+    <circle class="beacon" cx="58" cy="19" r="4" fill="#FFB65C"/>
+  </svg>
+  <div class="brand">
+    <h1>ASC<span>END</span></h1>
+    <p>AI career suite</p>
+  </div>
+</header>
+
+<div class="hero-line">A recruiter gives your resume 6 seconds. Ascend rebuilds it to win them.</div>
+<p class="hero-sub">Ascend reviews your CV the way a senior recruiter at a top firm does after 100,000+ resumes — deciding in 6 seconds. Upload your CV, paste the job description, optionally pick the industry and role family, choose the country, and it rewrites everything to clear ATS screening and hook the human on the other side — plus your cover letter and recruiter outreach. Edit on screen, export to PDF or Word. A document merger is included for bundling certificates into one shareable file.</p>
+
+<div class="tabs">
+  <button class="tab-btn active" data-mod="studio">⛰ CV Studio</button>
+  <button class="tab-btn" data-mod="merge">⧉ Merge &amp; Compress</button>
+</div>
+
+<!-- ================= CV STUDIO ================= -->
+<section class="module on" id="mod-studio">
+  <div class="grid">
+    <div class="card">
+      <h2><span class="step">01</span> Current CV</h2>
+      <p class="hint">PDF, Word (.docx), text, or a photo/scan of your CV.</p>
+      <div class="drop" id="cvDrop">
+        <div id="cvDropText"><strong>Drop your CV here</strong> or click to browse<br><small>PDF · DOCX · TXT · PNG · JPG</small></div>
+      </div>
+      <input type="file" id="cvFile" accept=".pdf,.docx,.txt,.md,image/png,image/jpeg,image/webp" hidden>
+    </div>
+    <div class="card">
+      <h2><span class="step">02</span> Target role</h2>
+      <p class="hint">Paste the full job description and choose where the job is advertised.</p>
+      <textarea id="jd" placeholder="Paste the complete job description here — responsibilities, requirements, company blurb, everything."></textarea>
+      <label class="fld" for="industry">Industry <span style="opacity:.6;text-transform:none">(optional)</span></label>
+      <select id="industry">
+        <option value="auto">Auto-detect from job description</option>
+        <option>Banking &amp; Financial Services</option>
+        <option>FinTech &amp; Payments</option>
+        <option>Insurance</option>
+        <option>Asset &amp; Wealth Management</option>
+        <option>Crypto &amp; Digital Assets</option>
+        <option>Big 4 / Consulting &amp; Advisory</option>
+        <option>Technology</option>
+        <option>Government &amp; Regulators</option>
+        <option>Healthcare &amp; Pharma</option>
+        <option>Energy &amp; Commodities</option>
+        <option>Other</option>
+      </select>
+      <label class="fld" for="roleSel">Role family <span style="opacity:.6;text-transform:none">(optional — follows industry)</span></label>
+      <select id="roleSel"><option value="auto">Auto-detect from job description</option></select>
+      <label class="fld" for="country">Job country</label>
+      <select id="country">
+        <option>United States</option><option>Canada</option><option>United Kingdom</option>
+        <option>Ireland</option><option>Germany</option><option>Austria</option><option>Switzerland</option>
+        <option>Netherlands</option><option>France</option><option>Spain</option><option>Italy</option>
+        <option>Sweden</option><option>Norway</option><option>Denmark</option><option>Finland</option>
+        <option>United Arab Emirates</option><option>Saudi Arabia</option><option>Qatar</option>
+        <option>India</option><option>Singapore</option><option>Hong Kong</option><option>Japan</option>
+        <option>Australia</option><option>New Zealand</option><option>South Africa</option>
+        <option>Brazil</option><option>Mexico</option><option>Other / Remote (international)</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="card" style="padding:16px 24px" id="keyCard">
+    <h2 style="font-size:14px"><span class="step">KEY</span> Connection</h2>
+    <p class="hint" style="margin-bottom:10px">Only needed when opening this file directly on your computer: paste an Anthropic API key (get one at <b>console.anthropic.com</b> → API Keys). On the hosted website this box disappears — the key lives safely on the server. The key stays in this page only and is never saved.</p>
+    <input type="password" id="apiKey" placeholder="sk-ant-..." autocomplete="off" style="width:100%;background:rgba(10,17,40,.7);border:1px solid var(--line);border-radius:10px;color:#EAF0FF;font-family:var(--font-mono);font-size:13px;padding:11px 14px;outline:none">
+  </div>
+
+  <div class="btn-row" style="margin:4px 0 8px">
+    <button class="btn btn-hero" id="execBtn">▲ Execute</button>
+    <div class="status" id="studioStatus"><div class="orbit"></div><span id="studioStatusText">Working…</span></div>
+  </div>
+
+  <div class="card" id="results" style="display:none">
+    <h2><span class="step">03</span> Your documents</h2>
+    <p class="edit-note">✎ CLICK INTO ANY DOCUMENT TO EDIT IT DIRECTLY — CHANGES ARE KEPT IN YOUR EXPORTS</p>
+    <div class="doc-tabs">
+      <button class="doc-tab active" data-doc="cv">ATS CV</button>
+      <button class="doc-tab" data-doc="cover">Cover letter</button>
+      <button class="doc-tab" data-doc="msg">Recruiter message</button>
+    </div>
+    <div class="paper" id="paper-cv" contenteditable="true" spellcheck="true"></div>
+    <div class="paper" id="paper-cover" contenteditable="true" spellcheck="true" style="display:none"></div>
+    <div class="paper" id="paper-msg" contenteditable="true" spellcheck="true" style="display:none"></div>
+    <div class="btn-row" style="margin-top:16px">
+      <button class="btn-ghost" id="copyBtn">⧉ Copy text</button>
+      <button class="btn-ghost" id="pdfBtn">↧ Export PDF</button>
+      <button class="btn-ghost" id="docBtn">↧ Export Word</button>
+      <button class="btn-ghost" id="rerunBtn">↺ Regenerate</button>
+    </div>
+    <p class="hint" style="margin-top:14px">Ascend never invents employers, dates or credentials — review the highlighted wording before you send. ATS systems vary; standard headings, clean layout and mirrored keywords give you the strongest pass rate.</p>
+  </div>
+</section>
+
+<!-- ================= MERGE ================= -->
+<section class="module" id="mod-merge">
+  <div class="card">
+    <h2><span class="step">01</span> Add documents</h2>
+    <p class="hint">Combine PDFs and images (certificates, ID pages, transcripts…) into one PDF, in the order you set.</p>
+    <div class="drop" id="mDrop"><strong>Drop PDFs &amp; images here</strong> or click to browse<br><small>PDF · PNG · JPG · WEBP — add as many as you need</small></div>
+    <input type="file" id="mFiles" accept=".pdf,image/png,image/jpeg,image/webp" multiple hidden>
+    <ul class="file-list" id="mList"></ul>
+  </div>
+  <div class="card">
+    <h2><span class="step">02</span> Output size</h2>
+    <p class="hint">Smaller sizes re-render pages as compressed images — great for email limits and portals.</p>
+    <div class="size-opts">
+      <button class="size-chip active" data-size="original">Original quality</button>
+      <button class="size-chip" data-size="high">High (sharp)</button>
+      <button class="size-chip" data-size="medium">Medium (balanced)</button>
+      <button class="size-chip" data-size="small">Small (email-friendly)</button>
+      <button class="size-chip" data-size="custom">Custom target…</button>
+    </div>
+    <input type="number" id="customMb" min="0.2" step="0.1" value="2" placeholder="Target MB">
+    <div class="btn-row" style="margin-top:18px">
+      <button class="btn btn-hero" id="mergeBtn">⧉ Merge into one PDF</button>
+      <div class="status" id="mergeStatus"><div class="orbit"></div><span id="mergeStatusText">Merging…</span></div>
+    </div>
+    <div class="result-meta" id="mergeMeta"></div>
+  </div>
+</section>
+
+<footer>ASCEND · built for job seekers · your files are processed in this window</footer>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* =============== animated interactive background =============== */
+(function(){
+  const cv=document.getElementById('sky'),ctx=cv.getContext('2d');
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let W,H,pts=[],mouse={x:-9999,y:-9999};
+  function resize(){W=cv.width=innerWidth;H=cv.height=innerHeight;
+    const n=Math.min(110,Math.floor(W*H/16000));
+    pts=Array.from({length:n},()=>({
+      x:Math.random()*W,y:Math.random()*H,
+      vy:-(0.15+Math.random()*0.45),vx:(Math.random()-.5)*0.15,
+      r:Math.random()*1.8+.6,h:Math.random()<.5?'57,214,192':'124,108,255',
+      tw:Math.random()*Math.PI*2
+    }));
+  }
+  addEventListener('resize',resize);resize();
+  addEventListener('pointermove',e=>{mouse.x=e.clientX;mouse.y=e.clientY});
+  addEventListener('pointerleave',()=>{mouse.x=-9999;mouse.y=-9999});
+  function frame(t){
+    ctx.clearRect(0,0,W,H);
+    const g=ctx.createLinearGradient(0,0,W,H);
+    g.addColorStop(0,'rgba(124,108,255,0.06)');g.addColorStop(.5,'rgba(10,17,40,0)');g.addColorStop(1,'rgba(57,214,192,0.05)');
+    ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+    for(const p of pts){
+      if(!reduced){
+        p.x+=p.vx;p.y+=p.vy;
+        const dx=p.x-mouse.x,dy=p.y-mouse.y,d2=dx*dx+dy*dy;
+        if(d2<16000){const d=Math.sqrt(d2)||1;p.x+=dx/d*1.4;p.y+=dy/d*1.4;}
+        if(p.y<-10){p.y=H+10;p.x=Math.random()*W}
+        if(p.x<-10)p.x=W+10; if(p.x>W+10)p.x=-10;
+      }
+      const a=.35+.3*Math.sin(t/900+p.tw);
+      ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);
+      ctx.fillStyle=`rgba(${p.h},${a})`;ctx.fill();
+    }
+    ctx.lineWidth=.6;
+    for(let i=0;i<pts.length;i++){
+      const a=pts[i],dxm=a.x-mouse.x,dym=a.y-mouse.y;
+      if(dxm*dxm+dym*dym>40000)continue;
+      for(let j=i+1;j<pts.length;j++){
+        const b=pts[j],dx=a.x-b.x,dy=a.y-b.y,d2=dx*dx+dy*dy;
+        if(d2<9000){ctx.strokeStyle=`rgba(174,184,214,${(1-d2/9000)*.35})`;
+          ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();}
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+
+/* =============== shared helpers =============== */
+/* pdf.js worker must be same-origin — fetch it and serve from a blob URL (sandboxed pages block cross-origin workers) */
+const PDF_WORKER_URL='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+const workerReady=(async()=>{
+  try{
+    const code=await (await fetch(PDF_WORKER_URL)).text();
+    pdfjsLib.GlobalWorkerOptions.workerSrc=URL.createObjectURL(new Blob([code],{type:'application/javascript'}));
+  }catch(e){pdfjsLib.GlobalWorkerOptions.workerSrc=PDF_WORKER_URL;}
+})();
+const $=id=>document.getElementById(id);
+let toastTimer;
+function toast(msg,err=false){const t=$('toast');t.textContent=msg;t.className='toast show'+(err?' err':'');
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),3400);}
+const fmtMB=b=>(b/1048576).toFixed(2)+' MB';
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+/* module tabs */
+document.querySelectorAll('.tab-btn').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.tab-btn').forEach(x=>x.classList.toggle('active',x===b));
+  document.querySelectorAll('.module').forEach(m=>m.classList.remove('on'));
+  $('mod-'+b.dataset.mod).classList.add('on');
+});
+
+/* hosted mode: if our backend answers, hide the API-key card */
+fetch('/api/health').then(r=>{if(r.ok)$('keyCard').style.display='none'}).catch(()=>{});
+
+/* =============== CV STUDIO =============== */
+let cvSource=null; // {kind:'text',text} | {kind:'image',data,media}
+
+function bindDrop(dropEl,inputEl,handler){
+  dropEl.onclick=()=>inputEl.click();
+  ['dragover','dragenter'].forEach(ev=>dropEl.addEventListener(ev,e=>{e.preventDefault();dropEl.classList.add('over')}));
+  ['dragleave','drop'].forEach(ev=>dropEl.addEventListener(ev,e=>{e.preventDefault();dropEl.classList.remove('over')}));
+  dropEl.addEventListener('drop',e=>handler(Array.from(e.dataTransfer.files||[])));
+  inputEl.addEventListener('change',()=>{const arr=Array.from(inputEl.files||[]);inputEl.value='';handler(arr)});
+}
+
+async function readCvFile(file){
+  if(!file)throw new Error('No file received — please try selecting the file again.');
+  const name=(file.name||'').toLowerCase(), type=file.type||'';
+  if(type.startsWith('image/')){
+    /* downscale + JPEG-compress so the API payload stays small (phone photos can be 8MB+) */
+    const url=URL.createObjectURL(file);
+    const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error('Could not read the image file'));i.src=url});
+    URL.revokeObjectURL(url);
+    let w=img.naturalWidth,h=img.naturalHeight;
+    const max=1568; /* Claude vision sweet spot */
+    if(w>max||h>max){const k=max/Math.max(w,h);w=Math.round(w*k);h=Math.round(h*k)}
+    const c=document.createElement('canvas');c.width=w;c.height=h;
+    const cx=c.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,w,h);cx.drawImage(img,0,0,w,h);
+    const data=c.toDataURL('image/jpeg',.82).split(',')[1];
+    return {kind:'image',data,media:'image/jpeg'};
+  }
+  if(name.endsWith('.pdf')||type==='application/pdf'){
+    await workerReady;
+    let pdf;
+    try{
+      const buf=await file.arrayBuffer();
+      pdf=await pdfjsLib.getDocument({data:new Uint8Array(buf)}).promise;
+    }catch(e){throw new Error('Could not open this PDF ('+(e.message||e)+'). If it\u2019s a scan, upload it as a PNG/JPG image instead.')}
+    let text='';
+    for(let p=1;p<=pdf.numPages;p++){
+      const tc=await (await pdf.getPage(p)).getTextContent();
+      text+=tc.items.map(i=>i.str).join(' ')+'\n';
+    }
+    if(text.trim().length<80) throw new Error('This PDF looks like a scan with no readable text — upload it as an image (PNG/JPG) instead.');
+    return {kind:'text',text};
+  }
+  if(name.endsWith('.docx')){
+    try{
+      const buf=await file.arrayBuffer();
+      const r=await mammoth.extractRawText({arrayBuffer:buf});
+      return {kind:'text',text:r.value};
+    }catch(e){throw new Error('Could not read this Word file — try saving it as PDF or plain text and uploading that.')}
+  }
+  return {kind:'text',text:await file.text()};
+}
+
+bindDrop($('cvDrop'),$('cvFile'),async files=>{
+  if(!files.length)return;
+  try{
+    $('cvDropText').innerHTML='<div class="orbit" style="margin:0 auto 8px"></div>Reading…';
+    cvSource=await readCvFile(files[0]);
+    $('cvDropText').innerHTML=`<span class="ok">✓ ${esc(files[0].name)}</span><br><small>ready — click to replace</small>`;
+  }catch(err){cvSource=null;$('cvDropText').innerHTML='<strong>Drop your CV here</strong> or click to browse';toast(err.message,true);}
+});
+
+/* industry → role families (compliance & anti-financial-crime first where relevant) */
+const AFC=['Compliance (AML / CFT)','Financial Crime Investigations','KYC / CDD / Client Onboarding','Sanctions & Screening','Transaction Monitoring','Fraud Risk & Prevention','Regulatory Compliance & Advisory','Anti-Bribery & Corruption (ABC)','Risk Management','Internal Audit'];
+const ROLES={
+ 'Banking & Financial Services':AFC,
+ 'FinTech & Payments':AFC.concat(['Payments Compliance','MLRO / Deputy MLRO']),
+ 'Insurance':['Compliance (AML / CFT)','Financial Crime & Fraud','Regulatory Compliance','Underwriting Risk','Claims Investigation','Internal Audit'],
+ 'Asset & Wealth Management':AFC,
+ 'Crypto & Digital Assets':['Crypto Compliance (AML / Travel Rule)','Blockchain Forensics & Investigations','Sanctions & Screening','KYC / KYB','Regulatory Affairs','Fraud & Scam Prevention'],
+ 'Big 4 / Consulting & Advisory':['Financial Crime Advisory','Forensic & Integrity Services','Regulatory Compliance Consulting','Risk Consulting','Internal Audit & Controls','Deals / Due Diligence'],
+ 'Technology':['Trust & Safety','Risk & Compliance','Fraud & Abuse Prevention','Security & GRC','Product / Program Management','Engineering','Data & Analytics'],
+ 'Government & Regulators':['Financial Intelligence (FIU)','Supervision & Enforcement','Policy & Regulation','Investigations','Audit & Inspection'],
+ 'Healthcare & Pharma':['Healthcare Compliance','Pharmacovigilance & Quality','Regulatory Affairs','Internal Audit','Fraud & Abuse (FWA)'],
+ 'Energy & Commodities':['Trade Compliance & Sanctions','KYC / Counterparty Due Diligence','HSE & Regulatory Compliance','Risk Management','Internal Audit'],
+ 'Other':['Compliance','Risk Management','Internal Audit','Operations','Management','Specialist / Technical']
+};
+$('industry').addEventListener('change',()=>{
+  const sel=$('roleSel');sel.innerHTML='<option value="auto">Auto-detect from job description</option>';
+  (ROLES[$('industry').value]||[]).forEach(r=>{const o=document.createElement('option');o.textContent=r;sel.appendChild(o)});
+});
+
+const COUNTRY_NOTES=`Apply the destination country's CV conventions strictly, e.g.: US/Canada — "resume", 1–2 pages, no photo/age/marital status/nationality; UK/Ireland/Australia/NZ — 2–3 page CV, no photo, local spelling; Germany/Austria/Switzerland — structured Lebenslauf-style CV (skip the photo for ATS safety, note it as optional); France/Spain/Italy/Netherlands/Nordics — concise EU style, no sensitive personal data; UAE/Saudi/Qatar — nationality, visa status and languages are commonly expected; India — 1–2 pages, current location and notice period are customary; Singapore/Hong Kong/Japan — concise, factual, note work-authorisation status. Use the country's spelling variant and date format throughout.`;
+
+async function generate(){
+  if(!cvSource){toast('Upload your current CV first',true);return}
+  const jd=$('jd').value.trim();
+  if(jd.length<60){toast('Paste the full job description (it looks too short)',true);return}
+  const country=$('country').value;
+  $('execBtn').disabled=true;$('studioStatus').classList.add('on');
+  const phases=['Parsing your experience…','Mining the job description for keywords…','Rebuilding your CV for ATS…','Drafting cover letter & outreach…'];
+  let ph=0;$('studioStatusText').textContent=phases[0];
+  const phaser=setInterval(()=>{ph=Math.min(ph+1,phases.length-1);$('studioStatusText').textContent=phases[ph]},7000);
+
+  const industry=$('industry').value, role=$('roleSel').value;
+  const indLine=industry==='auto'?'the industry evident from the job description':`the ${industry} industry`;
+  const roleLine=role==='auto'?'the role described in the job description':`${role} roles`;
+
+  const instructions=`You are a senior recruiter at one of the world's top institutions in ${indLine}, specialising in hiring for ${roleLine}, with deep expertise in compliance and anti-financial-crime recruitment. You have personally screened over 100,000 resumes. You decide within 6 SECONDS whether a candidate moves forward or gets rejected — because that is all the time a resume gets before the next one loads. You are also an elite CV writer and ATS-optimisation specialist.
+
+TASK: Using the candidate's CURRENT CV and the TARGET JOB DESCRIPTION below, rewrite the ENTIRE resume to survive those brutal 6 seconds, and produce the two supporting documents, all tailored for a job in ${country}.
+
+THE 6-SECOND TEST — the top third of page one decides everything:
+- Directly under the name, add a role-targeted headline that mirrors the job title (e.g. "AML Compliance Officer | Sanctions & Transaction Monitoring | CAMS").
+- A 3–4 line Professional Summary that lands the JD's most critical keywords AND the candidate's 2–3 strongest quantified wins in the first sentence, not the last.
+- A Core Skills block scannable in one glance, ordered by what the JD demands most (regulations, typologies, systems/tools first: e.g. AML/CFT, KYC/CDD/EDD, sanctions screening, SAR/STR filing, FATF/OFAC/EU frameworks, Actimize/World-Check/LexisNexis — whichever genuinely apply).
+- Every experience bullet front-loads the RESULT, then the action; a recruiter scanning in an F-pattern must hit numbers, regulators, and scale (volumes, portfolio size, headcount, jurisdictions) without reading full sentences.
+- Cut ruthlessly: anything a 6-second scan would skip (soft-skill filler, duties everyone in the role has, decade-old detail) gets compressed or removed.
+- If the reader stopped at second 6, they should already want the interview.
+
+${COUNTRY_NOTES}
+
+RULES:
+1. NEVER invent employers, job titles, dates, degrees, certifications or metrics that are not in the source CV. You may rephrase, reorder, quantify only with numbers already present, and surface implied skills.
+2. Mirror the exact keywords, tools and phrasing of the job description wherever the candidate genuinely has that experience (ATS keyword matching).
+3. ATS-safe structure: single column, standard section headings (Professional Summary, Core Skills, Professional Experience, Education, Certifications, etc. — adapted to country norms), reverse-chronological, no tables/graphics/columns.
+4. Bullets start with strong action verbs, lead with impact, quantified where the source allows.
+5. Cover letter: at most 350 words, specific to this company and role, confident but human, correct salutation conventions for ${country}.
+6. Recruiter message: a short 90-130 word LinkedIn/email message to the hiring manager — subject line included, warm, specific, ends with a clear ask.
+
+OUTPUT FORMAT — respond with ONLY valid JSON, no markdown fences, no preamble:
+{"cv":"...","coverLetter":"...","recruiterMessage":"..."}
+
+Inside "cv" use this light markup: "# " before the candidate name (first line), the second line is the contact line, "## " before each section heading, "- " before each bullet, plain lines for everything else, blank line between blocks. Inside "coverLetter" and "recruiterMessage" use plain text with blank lines between paragraphs (start recruiterMessage with "Subject: ...").
+
+TARGET JOB DESCRIPTION (${country}):
+"""${jd}"""`;
+
+  const content = cvSource.kind==='image'
+    ? [{type:'image',source:{type:'base64',media_type:cvSource.media,data:cvSource.data}},
+       {type:'text',text:instructions+'\n\nCANDIDATE CURRENT CV: see the attached image.'}]
+    : [{type:'text',text:instructions+`\n\nCANDIDATE CURRENT CV:\n"""${cvSource.text.slice(0,28000)}"""`}];
+
+  /* Call order: your own server (/api/generate, key stays server-side) → pasted key (standalone file) → environment proxy (Claude preview) */
+  async function callClaude(messages){
+    const H={'Content-Type':'application/json'};
+    const mk=n=>JSON.stringify({model:'claude-sonnet-4-6',max_tokens:n,messages});
+    const key=$('apiKey').value.trim();
+    if(key)return fetch('https://api.anthropic.com/v1/messages',{method:'POST',
+      headers:{...H,'x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:mk(4096)});
+    try{
+      const r=await fetch('/api/generate',{method:'POST',headers:H,body:mk(4096)});
+      if(r.status!==404&&r.status!==405)return r;
+    }catch(e){}
+    return fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:H,body:mk(1000)});
+  }
+
+  try{
+    let data=null,lastErr=null;
+    for(let attempt=1;attempt<=3;attempt++){
+      try{
+        if(attempt>1){$('studioStatusText').textContent=`Connection hiccup — retrying (${attempt}/3)\u2026`;
+          await new Promise(r=>setTimeout(r,attempt*1500));}
+        const resp=await callClaude([{role:'user',content}]);
+        if(resp.status===429||resp.status>=500){lastErr=new Error('Service busy (HTTP '+resp.status+')');continue}
+        data=await resp.json();break;
+      }catch(e){lastErr=e;} /* TypeError: Failed to fetch → retry */
+    }
+    if(!data)throw new Error((lastErr&&/fetch/i.test(lastErr.message))
+      ? 'Could not reach the AI service. If you are running this file outside Claude, paste your Anthropic API key in the Connection box above. Also check your internet and pause any ad-blocker/VPN, then press Execute again.'
+      : (lastErr?lastErr.message:'No response'));
+    if(data.error)throw new Error(data.error.message||'API error');
+    const raw=(data.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('\n');
+    const clean=raw.replace(/```json|```/g,'').trim();
+    let out;
+    try{out=JSON.parse(clean.slice(clean.indexOf('{'),clean.lastIndexOf('}')+1));}
+    catch(e){throw new Error('The AI reply came back incomplete — press \u21BA Regenerate to try again.')}
+    renderDocs(out);
+    $('results').style.display='block';
+    $('results').scrollIntoView({behavior:'smooth'});
+    toast('Documents ready — click any of them to edit');
+  }catch(err){
+    console.error(err);
+    toast('Generation failed: '+err.message,true);
+  }finally{
+    clearInterval(phaser);$('execBtn').disabled=false;$('studioStatus').classList.remove('on');
+  }
+}
+$('execBtn').onclick=generate;
+$('rerunBtn').onclick=generate;
+
+function inline(s){return esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>')}
+function mdToHtml(md){
+  const lines=md.split('\n');let html='',inUl=false;
+  const closeUl=()=>{if(inUl){html+='</ul>';inUl=false}};
+  for(const raw of lines){
+    const l=raw.trimEnd();
+    if(!l.trim()){closeUl();continue}
+    if(l.startsWith('# ')){closeUl();html+=`<h1>${inline(l.slice(2))}</h1>`}
+    else if(l.startsWith('## ')){closeUl();html+=`<h2>${inline(l.slice(3))}</h2>`}
+    else if(/^[-•*] /.test(l)){if(!inUl){html+='<ul>';inUl=true}html+=`<li>${inline(l.replace(/^[-•*] /,''))}</li>`}
+    else{closeUl();html+=`<p>${inline(l)}</p>`}
+  }
+  closeUl();return html;
+}
+function textToHtml(t){return t.split(/\n{2,}/).map(p=>`<p>${inline(p.trim()).replace(/\n/g,'<br>')}</p>`).join('')}
+function renderDocs(o){
+  $('paper-cv').innerHTML=mdToHtml(o.cv||'');
+  $('paper-cover').innerHTML=textToHtml(o.coverLetter||'');
+  $('paper-msg').innerHTML=textToHtml(o.recruiterMessage||'');
+}
+
+/* doc tabs */
+let activeDoc='cv';
+document.querySelectorAll('.doc-tab').forEach(b=>b.onclick=()=>{
+  activeDoc=b.dataset.doc;
+  document.querySelectorAll('.doc-tab').forEach(x=>x.classList.toggle('active',x===b));
+  ['cv','cover','msg'].forEach(d=>$('paper-'+d).style.display=d===activeDoc?'block':'none');
+});
+
+/* extract structured lines from the edited pane */
+function extractLines(pane){
+  const out=[];
+  pane.childNodes.forEach(n=>{
+    if(n.nodeType===3){const t=n.textContent.trim();if(t)out.push({t:'p',s:t});return}
+    if(n.nodeType!==1)return;
+    const tag=n.tagName;
+    if(tag==='H1')out.push({t:'h1',s:n.innerText.trim()});
+    else if(tag==='H2')out.push({t:'h2',s:n.innerText.trim()});
+    else if(tag==='UL'||tag==='OL')n.querySelectorAll('li').forEach(li=>{const t=li.innerText.trim();if(t)out.push({t:'li',s:t})});
+    else n.innerText.split('\n').forEach(t=>{t=t.trim();if(t)out.push({t:'p',s:t})});
+  });
+  return out.filter(l=>l.s);
+}
+const DOC_TITLES={cv:'CV',cover:'Cover-Letter',msg:'Recruiter-Message'};
+
+$('copyBtn').onclick=async()=>{
+  try{
+    await navigator.clipboard.writeText($('paper-'+activeDoc).innerText);
+    toast('Copied to clipboard');
+  }catch(e){toast('Copy blocked by browser — select the text manually',true)}
+};
+
+$('pdfBtn').onclick=()=>{
+  const lines=extractLines($('paper-'+activeDoc));
+  if(!lines.length){toast('Nothing to export yet',true);return}
+  const {jsPDF}=window.jspdf;
+  const doc=new jsPDF({unit:'pt',format:'a4'});
+  const M=52,Wd=595-2*M;let y=58;
+  const room=h=>{if(y+h>800){doc.addPage();y=58}};
+  for(const l of lines){
+    if(l.t==='h1'){
+      doc.setFont('helvetica','bold');doc.setFontSize(20);room(26);
+      doc.text(l.s,M,y);y+=26;
+    }else if(l.t==='h2'){
+      y+=8;room(24);doc.setFont('helvetica','bold');doc.setFontSize(11.5);
+      doc.text(l.s.toUpperCase(),M,y);
+      doc.setDrawColor(30);doc.setLineWidth(.8);doc.line(M,y+3.5,595-M,y+3.5);y+=18;
+    }else{
+      doc.setFont('helvetica','normal');doc.setFontSize(10);
+      const indent=l.t==='li'?14:0;
+      const seg=doc.splitTextToSize(l.s,Wd-indent);
+      room(seg.length*13.4+2);
+      if(l.t==='li')doc.text('\u2022',M+3,y);
+      doc.text(seg,M+indent,y);y+=seg.length*13.4+2.5;
+    }
+  }
+  doc.save(`Ascend-${DOC_TITLES[activeDoc]}.pdf`);
+  toast('PDF downloaded');
+};
+
+$('docBtn').onclick=()=>{
+  const lines=extractLines($('paper-'+activeDoc));
+  if(!lines.length){toast('Nothing to export yet',true);return}
+  let body='';
+  for(const l of lines){
+    if(l.t==='h1')body+=`<h1 style="font-family:Arial;font-size:22pt;margin:0 0 4pt">${esc(l.s)}</h1>`;
+    else if(l.t==='h2')body+=`<h2 style="font-family:Arial;font-size:12pt;text-transform:uppercase;border-bottom:1.2pt solid #000;padding-bottom:2pt;margin:14pt 0 6pt">${esc(l.s)}</h2>`;
+    else if(l.t==='li')body+=`<p style="font-family:Calibri;font-size:10.5pt;margin:2pt 0 2pt 18pt;text-indent:-10pt">&bull;&nbsp;&nbsp;${esc(l.s)}</p>`;
+    else body+=`<p style="font-family:Calibri;font-size:10.5pt;margin:4pt 0">${esc(l.s)}</p>`;
+  }
+  const html=`<html xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"></head><body>${body}</body></html>`;
+  const blob=new Blob(['\ufeff',html],{type:'application/msword'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  a.download=`Ascend-${DOC_TITLES[activeDoc]}.doc`;a.click();URL.revokeObjectURL(a.href);
+  toast('Word document downloaded');
+};
+
+/* =============== MERGE & COMPRESS =============== */
+let mFiles=[];
+bindDrop($('mDrop'),$('mFiles'),files=>{
+  for(const f of files){
+    const ok=f.type==='application/pdf'||f.type.startsWith('image/');
+    if(ok)mFiles.push(f);else toast(`Skipped ${f.name} (unsupported type)`,true);
+  }
+  drawList();
+});
+function drawList(){
+  const ul=$('mList');ul.innerHTML='';
+  mFiles.forEach((f,i)=>{
+    const li=document.createElement('li');
+    li.innerHTML=`<span>${f.type==='application/pdf'?'\uD83D\uDCC4':'\uD83D\uDDBC'}</span>
+      <span class="fname">${esc(f.name)}</span><span class="fsize">${fmtMB(f.size)}</span>`;
+    const mk=(sym,fn,cls='')=>{const b=document.createElement('button');b.className='icon-btn '+cls;b.textContent=sym;b.onclick=fn;li.appendChild(b)};
+    mk('\u2191',()=>{if(i>0){[mFiles[i-1],mFiles[i]]=[mFiles[i],mFiles[i-1]];drawList()}});
+    mk('\u2193',()=>{if(i<mFiles.length-1){[mFiles[i+1],mFiles[i]]=[mFiles[i],mFiles[i+1]];drawList()}});
+    mk('\u2715',()=>{mFiles.splice(i,1);drawList()},'del');
+    ul.appendChild(li);
+  });
+}
+
+let sizeMode='original';
+document.querySelectorAll('.size-chip').forEach(c=>c.onclick=()=>{
+  sizeMode=c.dataset.size;
+  document.querySelectorAll('.size-chip').forEach(x=>x.classList.toggle('active',x===c));
+  $('customMb').style.display=sizeMode==='custom'?'block':'none';
+});
+
+const PRESETS={high:{scale:1.5,q:.85,img:2200},medium:{scale:1.15,q:.68,img:1650},small:{scale:.95,q:.5,img:1200},xsmall:{scale:.8,q:.38,img:950}};
+const px2pt=px=>px*72/96;
+
+async function buildPdf(preset){ /* preset===null means keep original quality */
+  const out=await PDFLib.PDFDocument.create();
+  for(const f of mFiles){
+    const buf=await f.arrayBuffer();
+    if(f.type==='application/pdf'){
+      if(!preset){
+        const src=await PDFLib.PDFDocument.load(buf,{ignoreEncryption:true});
+        (await out.copyPages(src,src.getPageIndices())).forEach(p=>out.addPage(p));
+      }else{
+        await workerReady;
+        const pdf=await pdfjsLib.getDocument({data:new Uint8Array(buf)}).promise;
+        for(let p=1;p<=pdf.numPages;p++){
+          const page=await pdf.getPage(p);
+          const vp=page.getViewport({scale:preset.scale});
+          const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
+          await page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+          const jpg=await out.embedJpg(c.toDataURL('image/jpeg',preset.q));
+          const pg=out.addPage([px2pt(vp.width),px2pt(vp.height)]);
+          pg.drawImage(jpg,{x:0,y:0,width:pg.getWidth(),height:pg.getHeight()});
+        }
+      }
+    }else{
+      const url=URL.createObjectURL(f);
+      const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error('Image load failed: '+f.name));i.src=url});
+      URL.revokeObjectURL(url);
+      let w=img.naturalWidth,h=img.naturalHeight;
+      const max=preset?preset.img:2600;
+      if(w>max||h>max){const k=max/Math.max(w,h);w=Math.round(w*k);h=Math.round(h*k)}
+      const c=document.createElement('canvas');c.width=w;c.height=h;
+      const cx=c.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,w,h);cx.drawImage(img,0,0,w,h);
+      const jpg=await out.embedJpg(c.toDataURL('image/jpeg',preset?preset.q:.9));
+      const pg=out.addPage([px2pt(w),px2pt(h)]);
+      pg.drawImage(jpg,{x:0,y:0,width:pg.getWidth(),height:pg.getHeight()});
+    }
+  }
+  return out.save();
+}
+
+$('mergeBtn').onclick=async()=>{
+  if(!mFiles.length){toast('Add at least one file first',true);return}
+  $('mergeBtn').disabled=true;$('mergeStatus').classList.add('on');
+  $('mergeStatusText').textContent='Merging '+mFiles.length+' file(s)\u2026';$('mergeMeta').textContent='';
+  try{
+    let bytes;
+    if(sizeMode==='original')bytes=await buildPdf(null);
+    else if(sizeMode==='custom'){
+      const target=Math.max(.2,parseFloat($('customMb').value)||2)*1048576;
+      for(const key of ['high','medium','small','xsmall']){
+        $('mergeStatusText').textContent=`Trying ${key} quality\u2026`;
+        bytes=await buildPdf(PRESETS[key]);
+        if(bytes.length<=target)break;
+      }
+      if(bytes.length>target)toast(`Best achievable: ${fmtMB(bytes.length)} \u2014 target was very tight`,true);
+    }else bytes=await buildPdf(PRESETS[sizeMode]);
+    const blob=new Blob([bytes],{type:'application/pdf'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+    a.download='Ascend-Bundle.pdf';a.click();URL.revokeObjectURL(a.href);
+    const inSize=mFiles.reduce((s,f)=>s+f.size,0);
+    $('mergeMeta').textContent=`\u2713 ${mFiles.length} file(s) \u00B7 ${fmtMB(inSize)} in \u2192 ${fmtMB(bytes.length)} out`;
+    toast('Merged PDF downloaded');
+  }catch(err){console.error(err);toast('Merge failed: '+err.message,true)}
+  finally{$('mergeBtn').disabled=false;$('mergeStatus').classList.remove('on')}
+};
+</script>
+</body>
+</html>

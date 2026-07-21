@@ -1,0 +1,6 @@
+{
+  "name": "ascend-career-suite",
+  "version": "1.0.0",
+  "description": "Ascend - AI career suite: ATS CV rewriting, cover letters, recruiter outreach, PDF merge/compress.",
+  "engines": { "node": ">=18" }
+}
