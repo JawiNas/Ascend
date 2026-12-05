@@ -1,105 +1,70 @@
-# ASCEND — Hosting on Vercel
+# Ascend — CV screening & rebuild
 
-Your project in Vercel's format:
+Ascend screens a CV the way a senior compliance and financial-crime recruiter does in six seconds, then rebuilds it for a specific job: ATS-ready, correct for the destination country, and never padded with experience the candidate doesn't have.
+
+## What it does
+
+**CV Studio**
+- Upload a CV (Word, PDF, scanned PDF, photos, or pasted text) and paste the job advert
+- Pick the country (40+), industry and role family; optionally company, job title, hiring manager, length, seniority, tone and output language (English, Arabic, French, German, Spanish, Portuguese, Italian, Dutch)
+- Get a recruiter's **six-second verdict** (Advance / Maybe / Reject) on the original CV, with reasons
+- **ATS keyword match** score before and after, plus the honest ceiling given real experience
+- Rebuilt **CV**, **cover letter** and **recruiter message**, streamed live
+- **Interview kit**: likely questions with talking points, LinkedIn headline/About/skills, and thank-you and follow-up emails
+- **Before / after** view with matched keywords highlighted
+- Three ATS-safe **CV templates** (Classic, Modern, Compact)
+- Edit any document in place, or ask Ascend for a change ("make it shorter"), with undo and reset
+- Export to **PDF** or **Word**; copy to clipboard
+- **Load a sample** to try it without a real CV
+
+**Applications tracker**
+- Every tailored application is saved on the device with its documents
+- Status (Drafted, Applied, Interviewing, Offer, Rejected, Withdrawn), applied date, follow-up date and notes
+- Follow-up reminders flag applications that have gone quiet
+- Search, filter, and export to CSV
+
+**PDF merger**
+- Combine PDFs and images in any order into one PDF, optionally on A4
+- Shrink to a quality level or to a size limit (e.g. 2 MB) for email or portals
+- Runs entirely in the browser
+
+## Project layout
 
 ```
-ascend-vercel/
-├── public/
-│   └── index.html      ← the entire ASCEND app (what visitors see)
-├── api/
-│   ├── generate.js     ← serverless function: proxies AI calls, hides your key
-│   └── health.js       ← lets the app detect it's on your site (hides key box)
-├── vercel.json         ← gives the AI function 60 seconds to finish
-└── package.json
+public/index.html        page markup
+public/assets/app.css    styles
+public/assets/app.js     app logic (runs in the browser)
+public/vendor/           PDF/Word libraries, self-hosted (CDN fallback)
+api/generate.js          POST /api/generate — builds the prompt, streams Claude's reply
+api/health.js            GET  /api/health   — tells the page whether a server key is set
+api/_prompts.js          all prompts live on the server
+api/_lib.js              shared helpers: key handling, rate limits, error messages
+vercel.json              function time limits and security headers
 ```
 
-Vercel automatically serves everything in `public/` as your website and turns
-each file in `api/` into an endpoint (`/api/generate`, `/api/health`).
-Visitors never see your API key — it lives only in Vercel's environment
-variables on the server side.
+## Deploying on Vercel
 
----
+The project is connected to GitHub, so **every push to `main` deploys automatically**.
 
-## Step 0 — Get your API key (once)
+Environment variables (Vercel → Project → Settings → Environment Variables):
 
-1. Go to **console.anthropic.com** → sign up (pay-as-you-go, no subscription).
-2. Left menu → **API Keys** → **Create Key** → copy it (starts with `sk-ant-`).
-3. Add a few dollars of credit under **Billing**. One full generation
-   (CV + cover letter + message) costs a few cents.
+| Name | Required | What it does |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | Yes | Your key from console.anthropic.com. Stays on the server. |
+| `ACCESS_CODE` | No | If set, visitors must enter this code in Settings before generating. Use it to stop strangers spending your credit. |
+| `ASCEND_MODEL` | No | Override the Claude model (default `claude-sonnet-5-5`). |
 
----
+After changing a variable, redeploy (Deployments → ⋯ → Redeploy).
 
-## Option A — Deploy via GitHub (recommended, ~10 minutes)
+Built-in protections: per-visitor hourly limit (25 generations), prompts kept server-side so the endpoint can't be used as a general AI proxy, generation stops if the visitor closes the tab.
 
-1. Create a free **GitHub** account (github.com) if you don't have one.
-2. GitHub → **New repository** → name it `ascend` → Create.
-3. Click **uploading an existing file** and drag in, keeping the folder
-   structure intact:
-   - the `public` folder (with `index.html` inside it)
-   - the `api` folder (with both `.js` files inside it)
-   - `vercel.json`
-   - `package.json`
-   Commit changes.
-4. Go to **vercel.com** → sign up **with GitHub**.
-5. Click **Add New… → Project** → your `ascend` repo appears → **Import**.
-6. Before deploying, open **Environment Variables** on that screen and add:
-   - **Name:** `ANTHROPIC_API_KEY`
-   - **Value:** `sk-ant-YOUR-KEY-HERE`
-   (leave it enabled for Production, Preview, and Development)
-7. Leave every other setting on its default (Framework Preset: **Other**)
-   and click **Deploy**.
-8. ~1 minute later you get your live link, like
-   `https://ascend-yourname.vercel.app`. Open it — the API-key box on the
-   page disappears by itself, which confirms the server key is working.
+### Deploy from the command line instead
 
-From now on, any file you change in the GitHub repo redeploys automatically.
+```
+npx vercel          # first time: link the folder to the project
+npx vercel --prod   # deploy to production
+```
 
-## Option B — Deploy from your computer with the Vercel CLI (no GitHub)
+## Privacy
 
-1. Install **Node.js LTS** from nodejs.org.
-2. Open a terminal inside the unzipped `ascend-vercel` folder and run:
-   ```
-   npx vercel
-   ```
-   Log in when prompted, accept the defaults (just press Enter at each
-   question).
-3. Add your key, then deploy to production:
-   ```
-   npx vercel env add ANTHROPIC_API_KEY
-   ```
-   (paste your key when asked, select all environments)
-   ```
-   npx vercel --prod
-   ```
-4. The command prints your live URL.
-
----
-
-## After it's live
-
-- **Custom domain:** Vercel dashboard → your project → **Settings →
-  Domains** → add `www.yourdomain.com` and follow the DNS instructions.
-- **Spending protection:** the built-in limit allows ~15 generations per
-  visitor per hour. To change it, edit `MAX_PER_WINDOW` at the top of
-  `api/generate.js`. Also set a monthly spend cap at console.anthropic.com
-  → Billing for full peace of mind.
-- **Changed your key?** Update the environment variable in Vercel →
-  Settings → Environment Variables, then **Redeploy** (Deployments tab →
-  ⋯ → Redeploy).
-
----
-
-## Good to know about Vercel
-
-- The free (Hobby) plan is fine for this app. `vercel.json` already grants
-  the AI call up to 60 seconds, which long CVs need — don't delete it.
-- Uploaded CV photos are compressed in the visitor's browser before being
-  sent, so they fit comfortably under Vercel's request size limit.
-- Vercel Hobby is for personal, non-commercial use. If Ascend becomes a
-  paid service for others, move to Vercel Pro.
-
-## Safety notes
-
-- **Never** paste your API key into `index.html` or commit it to GitHub —
-  it belongs only in the environment variable.
-- If a key ever leaks, delete it at console.anthropic.com and create a new one.
+CVs are read in the browser. The CV text and job advert are sent to the AI only when the visitor presses the button; nothing is stored on the server. Saved applications live in the visitor's own browser storage.
