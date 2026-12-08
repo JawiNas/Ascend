@@ -71,8 +71,10 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Copy the web app into the native shell
         run: node scripts/prepare-www.js
+      - name: CocoaPods
+        run: command -v pod || sudo gem install cocoapods
       - name: Create the iOS project
-        run: npx cap add ios --packagemanager SPM
+        run: npx cap add ios
       - name: App icon and splash screen
         run: npx capacitor-assets generate --ios --assetPath assets
         continue-on-error: true
@@ -86,7 +88,7 @@ jobs:
       - name: Build (unsigned)
         working-directory: mobile/ios/App
         run: |
-          xcodebuild -project App.xcodeproj -scheme App -configuration Release \
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -40
           test -d build/Build/Products/Release-iphoneos/App.app

@@ -68,7 +68,7 @@ async function assertPublic(u) {
 class UserErr extends Error {}
 
 async function get(url, accept) {
-  let u = new URL(url);
+  let u = new URL(url); const start = u.href; let hops = 0;
   for (let hop = 0; hop < 5; hop++) {
     await assertPublic(u);
     const ac = new AbortController();
@@ -82,7 +82,7 @@ async function get(url, accept) {
     }
     if (r.status >= 300 && r.status < 400 && r.headers.get('location')) {
       clearTimeout(timer);
-      u = new URL(r.headers.get('location'), u);
+      u = new URL(r.headers.get('location'), u); hops++;
       continue;
     }
     const reader = r.body && r.body.getReader();
@@ -98,7 +98,7 @@ async function get(url, accept) {
     }
     clearTimeout(timer);
     const body = Buffer.concat(chunks.map(c => Buffer.from(c))).toString('utf8');
-    return { status: r.status, url: u.href, body, type: r.headers.get('content-type') || '' };
+    return { status: r.status, url: u.href, body, type: r.headers.get('content-type') || '', redirected: hops > 0 && u.href !== start };
   }
   throw new UserErr('That link redirects too many times.');
 }
@@ -165,7 +165,7 @@ async function greenhouse(u) {
   const board = m ? m[1] : forParam, id = m ? m[2] : tok;
   if (!board || !id) return null;
   const r = await get(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(board)}/jobs/${encodeURIComponent(id)}`, 'application/json');
-  if (r.status === 404) return { closed: true, jd: '', notes: ['Greenhouse says this job no longer exists — it has probably been filled or taken down.'] };
+  if (r.status === 404) return null; // board name may differ from the link; read the page instead
   if (r.status !== 200) return null;
   const j = JSON.parse(r.body);
   const loc = (j.location && j.location.name) || '';
@@ -175,7 +175,7 @@ async function lever(u) {
   const m = u.hostname === 'jobs.lever.co' && u.pathname.match(/^\/([^/]+)\/([0-9a-f-]{36})/i);
   if (!m) return null;
   const r = await get(`https://api.lever.co/v0/postings/${encodeURIComponent(m[1])}/${m[2]}`, 'application/json');
-  if (r.status === 404) return { closed: true, jd: '', notes: ['Lever says this job no longer exists — it has probably been filled or taken down.'] };
+  if (r.status === 404) return null;
   if (r.status !== 200) return null;
   const j = JSON.parse(r.body);
   const parts = [j.descriptionPlain || htmlToText(j.description || '')];
@@ -209,8 +209,12 @@ module.exports = async (req, res) => {
       if (/linkedin\.com$/.test(host) && (r.status === 999 || r.status === 429 || /authwall|login/i.test(r.url))) {
         throw new UserErr('LinkedIn blocks automatic reading. Open the posting, select the whole description, copy it, and paste it into the job box.');
       }
-      if (r.status === 404 || r.status === 410) {
+      const lastSeg = (u.pathname.split('/').filter(Boolean).pop() || '').toLowerCase();
+      const wentElsewhere = r.redirected && lastSeg.length > 3 && !r.url.toLowerCase().includes(lastSeg);
+      if (r.status === 404 || r.status === 410 || /[?&]error=true/.test(r.url)) {
         out = { closed: true, jd: '', notes: ['The link returns “page not found” — the posting has probably been taken down.'] };
+      } else if (wentElsewhere && !findJobPosting(r.body)) {
+        out = { closed: true, jd: '', notes: ['The link now redirects to a general careers page instead of the job — the posting has probably closed.'] };
       } else if (r.status >= 400) {
         throw new UserErr(`That website refused the request (error ${r.status}). Copy the job description from the page and paste it instead.`);
       } else if (/json/.test(r.type)) {
@@ -230,6 +234,7 @@ module.exports = async (req, res) => {
       }
     }
 
+    if (!out.country && out.location) out.country = countryFromText(out.location);
     if (out.validThrough) {
       const t = Date.parse(out.validThrough);
       if (Number.isFinite(t) && t < Date.now()) { out.closed = true; notes.push('The posting’s closing date (' + String(out.validThrough).slice(0, 10) + ') has passed.'); }
