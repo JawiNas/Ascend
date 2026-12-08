@@ -185,6 +185,25 @@ async function lever(u) {
   return { title: j.text || '', company: m[1].replace(/[-_]/g, ' ').replace(/\b\w/g, c => c.toUpperCase()), location: loc, country: countryOf(j.country) || countryFromText(loc), jd: parts.join('\n').trim(), source: 'Lever' };
 }
 
+async function workable(u) {
+  if (!/(^|\.)workable\.com$/.test(u.hostname)) return null;
+  const m = u.pathname.match(/^\/([^/]+)\/(?:jobs\/view|j)\/([A-Za-z0-9]+)/);
+  if (!m) return null;
+  const r = await get(`https://apply.workable.com/api/v2/accounts/${encodeURIComponent(m[1])}/jobs/${encodeURIComponent(m[2])}`, 'application/json');
+  if (r.status === 404) return { closed: true, jd: '', notes: ['Workable says this job no longer exists — it has probably been filled or taken down.'] };
+  if (r.status !== 200) return null;
+  const j = JSON.parse(r.body);
+  const loc = j.location || {};
+  const parts = [htmlToText(j.description || '')];
+  if (j.requirements) parts.push('\nRequirements\n' + htmlToText(j.requirements));
+  if (j.benefits) parts.push('\nBenefits\n' + htmlToText(j.benefits));
+  return {
+    title: j.title || '', company: '', location: [loc.city, loc.region, loc.country].filter(Boolean).join(', '),
+    country: countryOf(loc.countryCode) || countryOf(loc.country), jd: parts.join('\n').trim(), source: 'Workable',
+    remote: !!j.remote, closed: j.state && j.state !== 'published'
+  };
+}
+
 const CLOSED = /no longer accepting applications|this job (?:has )?expired|job (?:posting )?(?:is )?no longer available|position has been filled|this (?:job|position|vacancy) (?:is|has been) closed|applications? (?:are |is )?(?:now )?closed|vacancy has expired|role has been filled/i;
 
 module.exports = async (req, res) => {
@@ -201,7 +220,7 @@ module.exports = async (req, res) => {
   const notes = [];
   try {
     let out = null;
-    try { out = (await greenhouse(u)) || (await lever(u)); } catch (e) { if (e instanceof UserErr) throw e; out = null; }
+    try { out = (await greenhouse(u)) || (await lever(u)) || (await workable(u)); } catch (e) { if (e instanceof UserErr) throw e; out = null; }
 
     if (!out) {
       const r = await get(u.href);
