@@ -190,7 +190,7 @@ async function workable(u) {
   const m = u.pathname.match(/^\/([^/]+)\/(?:jobs\/view|j)\/([A-Za-z0-9]+)/);
   if (!m) return null;
   const r = await get(`https://apply.workable.com/api/v2/accounts/${encodeURIComponent(m[1])}/jobs/${encodeURIComponent(m[2])}`, 'application/json');
-  if (r.status === 404) return { closed: true, jd: '', notes: ['Workable says this job no longer exists — it has probably been filled or taken down.'] };
+  if (r.status === 404) return null;
   if (r.status !== 200) return null;
   const j = JSON.parse(r.body);
   const loc = j.location || {};
