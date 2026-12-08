@@ -7,6 +7,7 @@
 const L = require('./_lib');
 
 module.exports = async (req, res) => {
+  if (L.cors(req, res)) return;
   const info = {
     ok: true,
     serverKey: !!(process.env.ANTHROPIC_API_KEY || '').trim(),

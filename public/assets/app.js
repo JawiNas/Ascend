@@ -10,11 +10,25 @@ const fmtMB = b => (b / 1048576).toFixed(b < 1048576 ? 2 : 1) + ' MB';
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 const safeName = s => String(s || '').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Ascend';
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+/* The website calls its own /api. The phone apps set window.ASCEND_API to the hosted site. */
+const API = String(window.ASCEND_API || '').replace(/\/+$/, '');
+const apiUrl = p => (API ? API + '/' : '') + p;
+const isNative = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+function capPlugin(n) {
+  const C = window.Capacitor; if (!C) return null;
+  if (C.Plugins && C.Plugins[n]) return C.Plugins[n];
+  return C.registerPlugin ? C.registerPlugin(n) : null;
+}
+const addDays = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
 
-function toast(msg, err = false, ms = 4200) {
+function toast(msg, err = false, ms = 4200, action) {
   const t = document.createElement('div');
   t.className = 'toast' + (err ? ' err' : '');
-  t.textContent = msg;
+  const span = document.createElement('span'); span.textContent = msg; t.appendChild(span);
+  if (action) {
+    const b = document.createElement('button'); b.className = 'tact'; b.textContent = action.label;
+    b.addEventListener('click', () => { t.remove(); action.fn(); }); t.appendChild(b); ms = Math.max(ms, 7000);
+  }
   $('toasts').appendChild(t);
   while ($('toasts').children.length > 2) $('toasts').firstChild.remove();
   setTimeout(() => t.remove(), ms);
@@ -82,13 +96,15 @@ const libErr = name => new Error('Ascend couldn’t load a component it needs ('
     cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const n = Math.min(90, Math.floor(W * H / 19000));
-    pts = Array.from({ length: n }, () => ({ x: Math.random() * W, y: Math.random() * H, vy: -(0.12 + Math.random() * .35), vx: (Math.random() - .5) * .12, r: Math.random() * 1.5 + .5, c: Math.random() < .55 ? '47,212,184' : '139,123,255', p: Math.random() * 6.28 }));
+    pts = Array.from({ length: n }, () => ({ x: Math.random() * W, y: Math.random() * H, vy: -(0.12 + Math.random() * .35), vx: (Math.random() - .5) * .12, r: Math.random() * 1.5 + .5, c: Math.random() < .55 ? 0 : 1, p: Math.random() * 6.28 }));
   }
   addEventListener('resize', size); size();
   addEventListener('pointermove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
   document.addEventListener('pointerleave', () => { mouse.x = mouse.y = -9999; });
   function frame(t) {
     ctx.clearRect(0, 0, W, H);
+    const dark = document.documentElement.dataset.theme === 'dark';
+    const PAL = dark ? ['47,212,184', '139,123,255'] : ['13,148,136', '99,91,255'], A = dark ? 1 : .75;
     for (const p of pts) {
       if (!reduced) {
         p.x += p.vx; p.y += p.vy;
@@ -98,7 +114,7 @@ const libErr = name => new Error('Ascend couldn’t load a component it needs ('
         if (p.x < -10) p.x = W + 10; if (p.x > W + 10) p.x = -10;
       }
       ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.29);
-      ctx.fillStyle = `rgba(${p.c},${.28 + .22 * Math.sin(t / 1000 + p.p)})`; ctx.fill();
+      ctx.fillStyle = `rgba(${PAL[p.c]},${(.28 + .22 * Math.sin(t / 1000 + p.p)) * A})`; ctx.fill();
     }
     ctx.lineWidth = .6;
     for (let i = 0; i < pts.length; i++) {
@@ -106,7 +122,7 @@ const libErr = name => new Error('Ascend couldn’t load a component it needs ('
       if ((a.x - mouse.x) ** 2 + (a.y - mouse.y) ** 2 > 36000) continue;
       for (let j = i + 1; j < pts.length; j++) {
         const b = pts[j], d2 = (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
-        if (d2 < 8500) { ctx.strokeStyle = `rgba(155,168,207,${(1 - d2 / 8500) * .3})`; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+        if (d2 < 8500) { ctx.strokeStyle = dark ? `rgba(155,168,207,${(1 - d2 / 8500) * .3})` : `rgba(90,106,150,${(1 - d2 / 8500) * .22})`; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
       }
     }
     raf = requestAnimationFrame(frame);
@@ -209,13 +225,16 @@ const state = {
   busy: false,
   abort: null,
   server: { available: false, serverKey: false, needsCode: false },
-  undo: {}
+  undo: {},
+  kwSel: new Set(),    // missing keywords the user picked to add
+  captureId: null      // a saved-for-later job being tailored
 };
 const settings = { key: store.get('key', '') || sessionStorage.getItem('ascend.key') || '', code: store.get('code', '') };
 
 function inputs() {
   return {
     jd: $('jd').value.trim(),
+    url: $('jdUrl').value.trim(),
     country: $('country').value,
     industry: $('industry').value,
     role: $('roleSel').value,
@@ -228,7 +247,8 @@ function inputs() {
 function applyInputs(i) {
   if (!i) return;
   $('jd').value = i.jd || '';
-  if (i.country) $('country').value = i.country;
+  $('jdUrl').value = i.url || '';
+  if (i.country) setCountry(i.country);
   $('industry').value = i.industry || '';
   fillRoles(i.role || '');
   const o = i.options || {};
@@ -398,8 +418,8 @@ bindDrop($('cvDrop'), $('cvFile'), async files => {
 /* =====================================================================
    Markup ↔ editor
    ===================================================================== */
-const KIND = { cv: 'md', cover: 'letter', msg: 'letter', interview: 'md', linkedin: 'md', followup: 'md' };
-const DOC_LABEL = { cv: 'CV', cover: 'Cover letter', msg: 'Recruiter message', interview: 'Interview prep', linkedin: 'LinkedIn', followup: 'Follow-up emails' };
+const KIND = { cv: 'md', cover: 'letter', msg: 'letter', interview: 'md', linkedin: 'md', followup: 'md', fit: 'md', offer: 'md' };
+const DOC_LABEL = { cv: 'CV', cover: 'Cover letter', msg: 'Recruiter message', interview: 'Interview prep', linkedin: 'LinkedIn', followup: 'Follow-up emails', fit: 'Fit report', offer: 'Negotiation prep' };
 const KIT_DOCS = ['interview', 'linkedin', 'followup'];
 const RTL = l => l === 'Arabic';
 /* CV templates — all single-column and ATS-safe; they differ only in alignment, accent and density */
@@ -502,7 +522,7 @@ function linesToText(lines, kind) {
    ===================================================================== */
 async function checkServer() {
   try {
-    const r = await fetch('api/health', { cache: 'no-store' });
+    const r = await fetch(apiUrl('api/health'), { cache: 'no-store' });
     if (!r.ok) throw new Error();
     const j = await r.json();
     state.server = { available: true, serverKey: !!j.serverKey, needsCode: !!j.needsCode };
@@ -552,7 +572,7 @@ async function streamTask(payload, onText, signal) {
   if (settings.key) headers['x-user-key'] = settings.key;
   if (settings.code) headers['x-access-code'] = settings.code;
   let r;
-  try { r = await fetch('api/generate', { method: 'POST', headers, body: JSON.stringify(payload), signal }); }
+  try { r = await fetch(apiUrl('api/generate'), { method: 'POST', headers, body: JSON.stringify(payload), signal }); }
   catch (e) { if (e.name === 'AbortError') throw e; throw new Error('Ascend couldn’t reach its server. Check your internet connection and try again.'); }
   if (!r.ok) {
     let j = {}; try { j = await r.json(); } catch (_) {}
@@ -631,8 +651,8 @@ function cleanKeywords(arr) {
 }
 function renderScore() {
   const run = state.run;
-  if (!run || !run.keywords.length) { $('atsCard').hidden = true; $('kwCard').hidden = true; $('verdictCard').parentNode.style.gridTemplateColumns = '1fr'; return; }
-  $('atsCard').hidden = false; $('kwCard').hidden = false; $('verdictCard').parentNode.style.gridTemplateColumns = '';
+  if (!run || !run.keywords.length) { $('atsCard').hidden = true; $('kwCard').hidden = true; $('verdictCard').parentNode.classList.add('solo'); renderAtsCheck(); return; }
+  $('atsCard').hidden = false; $('kwCard').hidden = false; $('verdictCard').parentNode.classList.remove('solo');
   const cvText = linesToText(markupLines(run.docs.cv || '', 'md'), 'md');
   const nNow = norm(cvText), nOrig = norm(run.sourceText || '');
   const now = scoreOf(cvText, run.keywords);
@@ -653,17 +673,46 @@ function renderScore() {
     const inOrig = run.sourceText ? kwHit(nOrig, k) : true;
     let cls, tip;
     if (inNow && !k.ev && !inOrig) { cls = 'chk'; tip = 'In your new CV but not found in your original — make sure it’s true'; }
-    else if (inNow) { cls = 'in'; tip = 'Found in your CV'; }
-    else if (k.ev) { cls = 'add'; tip = 'Your experience supports this — add it in the job description’s words. Click to copy.'; }
-    else { cls = 'gap'; tip = 'Not evidenced in your CV. Add it only if it’s genuinely true.'; }
-    return `<button class="chip ${cls}" data-w="${k.w}" data-term="${esc(k.term)}" title="${esc(tip)}">${esc(k.term)}</button>`;
+    else if (inNow) { cls = 'in'; tip = k.confirmed ? 'Added after you confirmed you have this experience' : 'Found in your CV. Click to copy.'; }
+    else if (k.ev) { cls = 'add'; tip = 'Your experience supports this but your CV doesn’t say it. Click to select, then add it.'; }
+    else { cls = 'gap'; tip = 'Not evidenced in your CV. Select it only if it’s genuinely true.'; }
+    const miss = !inNow, sel = miss && state.kwSel.has(k.term);
+    return `<button class="chip ${cls}${sel ? ' sel' : ''}" data-w="${k.w}" data-term="${esc(k.term)}"${miss ? ' data-miss="1" aria-pressed="' + sel + '"' : ''} title="${esc(tip)}">${sel ? '✓ ' : miss ? '+ ' : ''}${esc(k.term)}</button>`;
   });
   $('kwChips').innerHTML = chips.join('');
   run.score = { now, before, ceil };
+  [...state.kwSel].forEach(t => { if (!run.keywords.some(k => k.term === t && !kwHit(nNow, k))) state.kwSel.delete(t); });
+  renderKwAct();
+  renderAtsCheck();
+}
+function renderKwAct() {
+  const n = state.kwSel.size;
+  $('kwAct').hidden = !n;
+  $('kwSelCount').textContent = n + ' selected';
 }
 $('kwChips').addEventListener('click', async e => {
   const b = e.target.closest('.chip'); if (!b) return;
+  if (b.dataset.miss) {
+    const t = b.dataset.term;
+    state.kwSel.has(t) ? state.kwSel.delete(t) : state.kwSel.add(t);
+    renderScore(); return;
+  }
   try { await navigator.clipboard.writeText(b.dataset.term); toast('Copied “' + b.dataset.term + '”'); } catch (_) {}
+});
+$('kwClear').addEventListener('click', () => { state.kwSel.clear(); renderScore(); });
+$('kwAdd').addEventListener('click', () => {
+  if (!state.kwSel.size || state.busy) return;
+  $('kwDlgList').innerHTML = [...state.kwSel].map(t => `<span class="chip add">${esc(t)}</span>`).join('');
+  $('kwAgree').checked = false; $('kwConfirm').disabled = true;
+  $('kwDlg').showModal();
+});
+$('kwAgree').addEventListener('change', () => { $('kwConfirm').disabled = !$('kwAgree').checked; });
+$('kwConfirm').addEventListener('click', () => {
+  if (!$('kwAgree').checked) return;
+  $('kwDlg').close();
+  const terms = [...state.kwSel];
+  if (state.doc !== 'cv') { commitEdit(); state.doc = 'cv'; state.view = 'edit'; renderPaper(); }
+  refine('Add confirmed keywords: ' + terms.join(', '), { addKeywords: terms });
 });
 
 /* =====================================================================
@@ -695,7 +744,7 @@ function renderDocTabs() {
     b.setAttribute('aria-selected', String(b.dataset.doc === state.doc));
     const has = !!(state.run && state.run.docs[b.dataset.doc]);
     b.querySelector('.dot') && b.querySelector('.dot').remove();
-    if (!has && KIT_DOCS.includes(b.dataset.doc) && state.run && state.run.docs.cv) {
+    if (!has && (KIT_DOCS.includes(b.dataset.doc) || b.dataset.doc === 'offer') && state.run && state.run.docs.cv) {
       const dt = document.createElement('span'); dt.className = 'dot'; dt.title = 'Not created yet'; b.appendChild(dt);
     }
   });
@@ -705,9 +754,12 @@ function renderPaper({ streaming = false } = {}) {
   const markup = run && run.docs[doc];
   const paper = $('paper');
   const showKit = !markup && KIT_DOCS.includes(doc) && !streaming;
+  const showOffer = !markup && doc === 'offer' && !streaming;
   const comparing = doc === 'cv' && state.view === 'compare' && !streaming && !!markup;
   $('kitEmpty').hidden = !showKit;
-  paper.hidden = showKit || comparing;
+  $('offerEmpty').hidden = !showOffer;
+  $('offerBtn').disabled = state.busy;
+  paper.hidden = showKit || showOffer || comparing;
   $('comparePane').hidden = !comparing;
   $('cvTools').hidden = doc !== 'cv';
   qsa('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === (state.view || 'edit'))));
@@ -721,6 +773,7 @@ function renderPaper({ streaming = false } = {}) {
   if (RTL(lang)) paper.setAttribute('dir', 'rtl'); else paper.removeAttribute('dir');
   paper.contentEditable = String(!streaming && !state.busy);
   paper.innerHTML = kind === 'letter' ? letterToHtml(markup || '') : mdToHtml(markup || '');
+  if (doc === 'fit' && !markup) { paper.contentEditable = 'false'; paper.innerHTML = '<p style="color:#5b6478">This application was created before fit reports existed. Press Regenerate to get one.</p>'; }
   if (comparing) renderCompare();
   renderDocTabs();
   renderDocMeta();
@@ -746,7 +799,9 @@ const QUICK = {
   msg: ['Shorter', 'More direct ask', 'Warmer'],
   interview: ['Add harder questions', 'More regulatory scenarios', 'Shorter answers'],
   linkedin: ['Punchier headline', 'Shorter About', 'More keywords'],
-  followup: ['Shorter', 'More formal', 'Add a networking note']
+  followup: ['Shorter', 'More formal', 'Add a networking note'],
+  fit: ['Shorter', 'More candid'],
+  offer: ['More assertive', 'Shorter scripts', 'More on allowances and benefits']
 };
 
 /* ---------- before / after compare ---------- */
@@ -847,7 +902,7 @@ $('revertBtn').addEventListener('click', () => {
 /* =====================================================================
    Main generation
    ===================================================================== */
-const STAGES = ['start', 'VERDICT', 'KEYWORDS', 'CV', 'COVER', 'MESSAGE'];
+const STAGES = ['start', 'VERDICT', 'FIT', 'KEYWORDS', 'CV', 'COVER', 'MESSAGE'];
 function setStage(cur) {
   const i = STAGES.indexOf(cur);
   qsa('#stages li').forEach((li, k) => { li.className = k < i ? 'done' : (k === i ? 'active' : ''); });
@@ -864,7 +919,7 @@ function startProgress() {
 function stopProgress() { clearInterval(tick); $('progress').hidden = true; $('runbar').classList.remove('busy'); }
 function setBusy(b) {
   state.busy = b;
-  $('runBtn').disabled = b; $('regenBtn').disabled = b; $('kitBtn').disabled = b; $('refineBtn').disabled = b;
+  $('runBtn').disabled = b; $('regenBtn').disabled = b; $('kitBtn').disabled = b; $('refineBtn').disabled = b; $('offerBtn').disabled = b; $('kwAdd').disabled = b;
   $('paper').contentEditable = String(!b);
 }
 $('cancelBtn').addEventListener('click', () => state.abort && state.abort.abort());
@@ -895,7 +950,8 @@ async function runRewrite() {
     const now = Date.now(); if (now - lastDraw < 140) return; lastDraw = now;
     const S = sections(text, true);
     setStage(S._current || 'start');
-    if (S._marks.includes('KEYWORDS') && !run.verdict) run.verdict = parseJSON(S.VERDICT, '{', '}');
+    if ((S._marks.includes('FIT') || S._marks.includes('KEYWORDS')) && !run.verdict) run.verdict = parseJSON(S.VERDICT, '{', '}');
+    if (S._marks.includes('KEYWORDS') && !run.fit) run.fit = cleanFit(parseJSON(S.FIT, '{', '}'));
     if (S._marks.includes('CV') && !run.keywords.length) run.keywords = cleanKeywords(parseJSON(S.KEYWORDS, '[', ']'));
     if (S.CV != null && S._current === 'CV') {
       run.docs.cv = S.CV;
@@ -903,6 +959,7 @@ async function runRewrite() {
         shown = true; state.run = run; state.doc = 'cv'; state.undo = {};
         $('results').hidden = false; updateStepper();
         if (run.verdict) renderVerdict();
+        renderFit();
         renderScore();
         $('results').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
       }
@@ -916,14 +973,19 @@ async function runRewrite() {
     if (S.ERROR != null && !S.MESSAGE) throw new Error(S.ERROR.split('\n')[0] || 'The AI stopped unexpectedly. Please try again.');
     if (!S.CV || S.CV.length < 200) throw new Error('The AI reply didn’t include a complete CV. Please press the button again.');
     run.verdict = parseJSON(S.VERDICT, '{', '}') || run.verdict || {};
+    run.fit = cleanFit(parseJSON(S.FIT, '{', '}')) || run.fit || null;
     run.keywords = cleanKeywords(parseJSON(S.KEYWORDS, '[', ']'));
-    run.docs = { cv: S.CV, cover: S.COVER || '', msg: S.MESSAGE || '' };
-    if (!run.docs.cover) delete run.docs.cover;
-    if (!run.docs.msg) delete run.docs.msg;
+    run.docs = { cv: S.CV, cover: S.COVER || '', msg: S.MESSAGE || '', fit: run.fit ? fitMarkup(run.fit) : '' };
+    ['cover', 'msg', 'fit'].forEach(k => { if (!run.docs[k]) delete run.docs[k]; });
+    if (state.captureId) {
+      const cap = runsList().find(x => x.id === state.captureId);
+      if (cap) { run.id = cap.id; run.notes = cap.notes || ''; run.followUp = cap.followUp || ''; run.created = cap.created || run.created; }
+      state.captureId = null;
+    }
     run.original = Object.assign({}, run.docs);
-    state.run = run; state.doc = 'cv'; state.view = 'edit'; state.undo = {};
+    state.run = run; state.doc = 'cv'; state.view = 'edit'; state.undo = {}; state.kwSel.clear();
     $('results').hidden = false;
-    renderVerdict(); renderScore(); renderPaper();
+    renderVerdict(); renderFit(); renderScore(); renderPaper();
     saveRun(run);
     if (!shown) $('results').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
     if (truncated) toast('The reply was cut short, so the last document may be incomplete. Regenerate if it looks unfinished.', true, 7000);
@@ -932,7 +994,7 @@ async function runRewrite() {
     if (e.name === 'AbortError') { toast('Cancelled.'); }
     else { toast(e.message || 'Something went wrong. Please try again.', true, 8000); handleAuthError(e); }
     if (!state.run || state.run === run) {
-      if (prevRun) { state.run = prevRun; renderVerdict(); renderScore(); renderPaper(); }
+      if (prevRun) { state.run = prevRun; renderVerdict(); renderFit(); renderScore(); renderPaper(); }
       else { state.run = null; $('results').hidden = true; }
     }
   } finally {
@@ -951,8 +1013,7 @@ document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !$('mode-studio').hidden && !e.target.closest('#paper, #refineForm, dialog')) { e.preventDefault(); runRewrite(); }
 });
 $('newJobBtn').addEventListener('click', () => {
-  $('jd').value = ''; $('oCompany').value = ''; $('oTitle').value = ''; $('oManager').value = '';
-  jdCount(); saveInputs();
+  clearJob();
   $('jd').scrollIntoView({ behavior: 'smooth', block: 'center' });
   setTimeout(() => $('jd').focus(), 400);
 });
@@ -974,33 +1035,44 @@ $('kitBtn').addEventListener('click', async () => {
     if (S.INTERVIEW) run.docs.interview = run.original.interview = S.INTERVIEW;
     if (S.LINKEDIN) run.docs.linkedin = run.original.linkedin = S.LINKEDIN;
     if (S.FOLLOWUP) run.docs.followup = run.original.followup = S.FOLLOWUP;
+    const added = mergeStories(parseJSON(S.STORIES, '[', ']'), run);
     saveRun(run);
-    toast('Interview prep, LinkedIn copy and follow-up emails are ready.');
+    toast('Interview prep, LinkedIn copy and follow-up emails are ready.' + (added ? ` ${added} interview ${added === 1 ? 'story' : 'stories'} added to your Story bank.` : ''));
   } catch (e) {
     if (e.name === 'AbortError') toast('Cancelled.'); else { toast(e.message, true, 7000); handleAuthError(e); }
   } finally { $('veil').hidden = true; setBusy(false); state.abort = null; renderPaper(); }
 });
 
 /* ---------- refine any document ---------- */
-async function refine(instruction) {
+async function refine(instruction, opts = {}) {
   commitEdit();
   const run = state.run, doc = state.doc;
   if (!run || !run.docs[doc] || state.busy) return;
+  const addKw = opts.addKeywords || null;
   state.abort = new AbortController();
   setBusy(true);
   $('veil').hidden = false; $('veilText').textContent = 'Revising: “' + instruction.slice(0, 60) + (instruction.length > 60 ? '…' : '') + '”';
   const i = run.inputs;
   try {
-    const text = await streamTask({ task: 'refine', doc, current: run.docs[doc], instruction, jd: i.jd, sourceCv: run.sourceText || '', country: i.country, industry: i.industry, role: i.role, options: i.options }, null, state.abort.signal);
+    const payload = { task: 'refine', doc, current: run.docs[doc], instruction, jd: i.jd, sourceCv: run.sourceText || '', country: i.country, industry: i.industry, role: i.role, options: i.options };
+    if (addKw) Object.assign(payload, { confirmed: true, addKeywords: addKw });
+    const text = await streamTask(payload, null, state.abort.signal);
     const S = sections(text);
     if (S.ERROR != null && !S.DOC) throw new Error(S.ERROR.split('\n')[0]);
     const out = (S.DOC || '').trim();
     if (out.length < 20) throw new Error('The AI didn’t return a revised document. Please try again.');
     pushUndo(doc);
     run.docs[doc] = out; run.updated = Date.now();
+    if (addKw) {
+      run.keywords.forEach(k => { if (addKw.includes(k.term)) { k.ev = true; k.confirmed = true; } });
+      run.verdict = run.verdict || {};
+      run.verdict.verify = (run.verdict.verify || []).filter(v => !/^You confirmed /.test(v))
+        .concat('You confirmed you have experience with: ' + run.keywords.filter(k => k.confirmed).map(k => k.term).join(', ') + '. Be ready to give an example of each in interview.');
+      state.kwSel.clear(); renderVerdict();
+    }
     saveRun(run);
     $('refineIn').value = '';
-    toast('Updated. Undo brings back the previous version.');
+    toast(addKw ? `Added ${addKw.length} keyword${addKw.length > 1 ? 's' : ''} to your CV. Undo brings back the previous version.` : 'Updated. Undo brings back the previous version.');
   } catch (e) {
     if (e.name === 'AbortError') toast('Cancelled.'); else { toast(e.message, true, 7000); handleAuthError(e); }
   } finally {
@@ -1021,7 +1093,18 @@ function fileBase() {
   return safeName(`${who} - ${DOC_LABEL[state.doc]}${co ? ' - ' + co : ''}`);
 }
 const usLetter = () => ['United States', 'Canada', 'Mexico'].includes((state.run && state.run.inputs.country) || '');
-function download(blob, name) {
+function blobToB64(blob) {
+  return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
+}
+async function download(blob, name) {
+  if (isNative()) {
+    try {
+      const FS = capPlugin('Filesystem'), SH = capPlugin('Share');
+      const w = await FS.writeFile({ path: name, data: await blobToB64(blob), directory: 'CACHE' });
+      try { await SH.share({ title: name, files: [w.uri] }); } catch (e) { if (!/cancel/i.test(String(e && e.message))) await SH.share({ title: name, url: w.uri }); }
+    } catch (e) { if (!/cancel/i.test(String(e && e.message))) toast('Couldn’t save the file: ' + ((e && e.message) || e), true); }
+    return;
+  }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
@@ -1153,7 +1236,7 @@ $('docxBtn').addEventListener('click', async () => {
    Applications (tracker)
    ===================================================================== */
 const STATUS = [
-  ['draft', 'Drafted'], ['applied', 'Applied'], ['interview', 'Interviewing'],
+  ['saved', 'Saved for later'], ['draft', 'Drafted'], ['applied', 'Applied'], ['interview', 'Interviewing'],
   ['offer', 'Offer'], ['rejected', 'Rejected'], ['withdrawn', 'Withdrawn']
 ];
 const statusLabel = k => (STATUS.find(s => s[0] === k) || STATUS[0])[1];
@@ -1161,13 +1244,13 @@ const today = () => new Date().toISOString().slice(0, 10);
 let tFilter = '';
 
 function runsList() { return store.get('runs', []); }
-function saveRun(run) {
+function saveRun(run, { current = true } = {}) {
   const slim = Object.assign({}, run);
   let list = runsList().filter(r => r.id !== run.id);
   list.unshift(slim);
   list = list.slice(0, 40);
   while (list.length && !store.set('runs', list)) list.pop();
-  store.set('current', run.id);
+  if (current) store.set('current', run.id);
   renderSavedCount();
 }
 function patchRun(id, patch) {
@@ -1183,22 +1266,35 @@ function renderStatusSelect() {
   $('runStatus').innerHTML = STATUS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
   $('runStatus').value = r.status || 'draft';
 }
-$('runStatus').addEventListener('change', () => {
-  const r = state.run; if (!r) return;
-  const st = $('runStatus').value, patch = { status: st };
-  let reminder = false;
+/* Follow-up cadence (adapted from career-ops): a nudge a week after applying,
+   a thank-you within a day of an interview and a check-in five days later. */
+function cadence(r, st) {
+  const patch = { status: st }; let msg = '';
   if (st === 'applied') {
     if (!r.appliedAt) patch.appliedAt = today();
-    if (!r.followUp) { const f = new Date(); f.setDate(f.getDate() + 7); patch.followUp = f.toISOString().slice(0, 10); reminder = true; }
+    if (!r.followUp || r.followUp < today()) { patch.followUp = addDays(7); msg = 'Follow-up reminder set for a week from today.'; }
+  } else if (st === 'interview') {
+    patch.followUp = addDays(5);
+    msg = 'Send the thank-you note within 24 hours (Follow-ups tab). Check-in reminder set for 5 days from now.';
+  } else if (['offer', 'rejected', 'withdrawn'].includes(st)) {
+    patch.followUp = '';
+    if (st === 'offer') msg = 'Congratulations! The Negotiation tab will prepare you for the salary conversation.';
   }
+  return { patch, msg };
+}
+$('runStatus').addEventListener('change', () => {
+  const r = state.run; if (!r) return;
+  const st = $('runStatus').value;
+  const { patch, msg } = cadence(r, st);
   patchRun(r.id, patch);
-  toast('Marked as ' + statusLabel(st).toLowerCase() + (reminder ? '. A follow-up reminder is set for a week from today in Applications.' : '.'));
+  toast('Marked as ' + statusLabel(st).toLowerCase() + '.' + (msg ? ' ' + msg : ''), false, msg ? 7000 : 4200);
 });
 
 function renderStats(list) {
   const n = k => list.filter(r => (r.status || 'draft') === k).length;
   const cells = [
     ['', 'All', list.length, ''],
+    ['saved', 'Saved for later', n('saved'), 's-saved'],
     ['applied', 'Applied', n('applied'), 's-applied'],
     ['interview', 'Interviewing', n('interview'), 's-interview'],
     ['offer', 'Offers', n('offer'), 's-offer'],
@@ -1206,6 +1302,24 @@ function renderStats(list) {
   ];
   $('stats').innerHTML = cells.map(([k, l, v, c]) =>
     `<button class="stat" data-f="${k}" aria-pressed="${tFilter === k}"><b>${v}</b><span>${c ? `<i class="${c}"></i>` : ''}${l}</span></button>`).join('');
+  renderInsights(list);
+}
+/* Funnel insights (adapted from career-ops' stats and pattern analysis) */
+function renderInsights(list) {
+  const sent = list.filter(r => ['applied', 'interview', 'offer', 'rejected'].includes(r.status));
+  const responded = sent.filter(r => ['interview', 'offer'].includes(r.status));
+  const avg = arr => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null;
+  const parts = [];
+  if (sent.length) parts.push(`<b>${Math.round(responded.length / sent.length * 100)}%</b> interview rate (${responded.length} of ${sent.length} sent)`);
+  const fitI = avg(responded.map(r => r.fit && r.fit.score).filter(Number.isFinite));
+  const fitR = avg(list.filter(r => r.status === 'rejected').map(r => r.fit && r.fit.score).filter(Number.isFinite));
+  if (fitI != null) parts.push(`average fit <b>${fitI.toFixed(1)}</b>/5 where you got interviews`);
+  if (fitR != null) parts.push(`<b>${fitR.toFixed(1)}</b>/5 where you were rejected`);
+  const ats = avg(list.map(r => r.score && r.score.now).filter(Number.isFinite));
+  if (ats != null) parts.push(`average ATS match <b>${Math.round(ats)}%</b>`);
+  if (sent.length >= 3 && fitI != null && fitR != null && fitR >= fitI) parts.push('your fit score isn’t predicting outcomes yet — the CV and outreach may matter more than the match');
+  else if (sent.length >= 3 && fitI != null && fitR != null && fitR < fitI - .3) parts.push('aim for roles scoring 4.0+ — that’s where your interviews come from');
+  $('insights').innerHTML = parts.length ? parts.join(' · ') : 'Mark applications as Applied, Interviewing or Rejected to see your interview rate and which fit scores lead to interviews.';
 }
 const isDue = r => r.followUp && r.followUp <= today() && !['offer', 'rejected', 'withdrawn'].includes(r.status);
 function renderRuns() {
@@ -1232,13 +1346,14 @@ function renderRuns() {
     const sc = r.score && r.score.now != null ? r.score.now + '%' : '';
     const d = new Date(r.created || r.updated).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
     const st = r.status || 'draft';
+    const fit = r.fit && Number.isFinite(r.fit.score) ? ` · fit ${r.fit.score.toFixed(1)}/5` : '';
     return `<article class="app${r.id === cur ? ' cur' : ''}" data-id="${r.id}">
       <div class="sc${sc ? '' : ' none'}" title="ATS keyword match">${sc || '—'}</div>
       <div class="tt"><b>${esc(title)}${co ? ' · ' + esc(co) : ''}</b>
-        <small><span class="st-dot s-${st}"></span> ${esc(statusLabel(st))} · ${esc((r.inputs && r.inputs.country) || '')} · created ${esc(d)}</small></div>
+        <small><span class="st-dot s-${st}"></span> ${esc(statusLabel(st))} · ${esc((r.inputs && r.inputs.country) || '')}${fit} · ${r.captured ? 'saved' : 'created'} ${esc(d)}${r.inputs && r.inputs.url ? ` · <a href="${esc(r.inputs.url)}" target="_blank" rel="noopener">posting</a>` : ''}</small></div>
       <div class="ra">
         <select data-k="status" aria-label="Status">${STATUS.map(([k, l]) => `<option value="${k}"${k === st ? ' selected' : ''}>${l}</option>`).join('')}</select>
-        <button class="btn2" data-open>Open</button>
+        <button class="btn2" data-open>${r.captured ? 'Tailor CV' : 'Open'}</button>
         <button class="ghost icon-only danger" data-del aria-label="Delete"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
       </div>
       <div class="more">
@@ -1265,11 +1380,10 @@ $('runList').addEventListener('click', e => {
 $('runList').addEventListener('change', e => {
   const el = e.target.closest('[data-k]'); if (!el) return;
   const id = el.closest('.app').dataset.id, k = el.dataset.k;
-  const patch = { [k]: el.value };
-  if (k === 'status' && el.value === 'applied') {
+  let patch = { [k]: el.value };
+  if (k === 'status') {
     const r = runsList().find(x => x.id === id);
-    if (r && !r.appliedAt) patch.appliedAt = today();
-    if (r && !r.followUp) { const f = new Date(); f.setDate(f.getDate() + 7); patch.followUp = f.toISOString().slice(0, 10); }
+    if (r) { const c = cadence(r, el.value); patch = c.patch; if (c.msg) toast(c.msg, false, 6000); }
   }
   patchRun(id, patch);
   if (k !== 'notes') renderRuns();
@@ -1281,27 +1395,36 @@ $('runList').addEventListener('input', debounce(e => {
 }, 500));
 $('stats').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (!b) return; tFilter = tFilter === b.dataset.f ? '' : b.dataset.f; renderRuns(); });
 $('tSearch').addEventListener('input', debounce(renderRuns, 200));
-$('trackNew').addEventListener('click', () => { setMode('studio'); $('newJobBtn').click(); });
+$('trackNew').addEventListener('click', () => { setMode('studio'); clearJob(); setTimeout(() => $('jobCard').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' }), 50); });
 $('csvBtn').addEventListener('click', () => {
   const list = runsList();
   if (!list.length) { toast('Nothing to export yet.', true); return; }
   const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-  const rows = [['Job title', 'Company', 'Country', 'Status', 'ATS match %', 'Applied', 'Follow up', 'Created', 'Notes']];
+  const rows = [['Job title', 'Company', 'Country', 'Status', 'Fit score /5', 'ATS match %', 'Applied', 'Follow up', 'Created', 'Link', 'Notes']];
   list.forEach(r => {
     const v = r.verdict || {}, o = (r.inputs && r.inputs.options) || {};
     rows.push([o.jobTitle || v.jobTitle || '', o.company || v.company || '', r.inputs && r.inputs.country, statusLabel(r.status || 'draft'),
-      r.score && r.score.now != null ? r.score.now : '', r.appliedAt || '', r.followUp || '', new Date(r.created).toISOString().slice(0, 10), r.notes || '']);
+      r.fit && Number.isFinite(r.fit.score) ? r.fit.score : '', r.score && r.score.now != null ? r.score.now : '', r.appliedAt || '', r.followUp || '',
+      new Date(r.created).toISOString().slice(0, 10), (r.inputs && r.inputs.url) || '', r.notes || '']);
   });
   download(new Blob(['﻿' + rows.map(r => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' }), 'Ascend applications ' + today() + '.csv');
   toast('Applications exported.');
 });
 
 function loadRun(r) {
-  state.run = r; state.doc = 'cv'; state.view = 'edit'; state.undo = {};
+  if (r.captured) {
+    applyInputs(r.inputs); store.set('inputs', inputs());
+    state.captureId = r.id;
+    updateStepper();
+    setTimeout(() => $(state.cv ? 'runbar' : 'cvCard').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' }), 30);
+    toast(state.cv ? 'Job loaded. Press “Screen and rebuild my CV” when ready.' : 'Job loaded. Add your CV, then press “Screen and rebuild my CV”.');
+    return;
+  }
+  state.run = r; state.doc = 'cv'; state.view = 'edit'; state.undo = {}; state.kwSel.clear(); state.captureId = null;
   r.original = r.original || Object.assign({}, r.docs);
   applyInputs(r.inputs);
   $('results').hidden = false;
-  renderVerdict(); renderScore(); renderPaper(); updateStepper();
+  renderVerdict(); renderFit(); renderScore(); renderPaper(); updateStepper();
   store.set('current', r.id);
   setTimeout(() => $('results').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' }), 30);
 }
@@ -1469,6 +1592,313 @@ $('mergeBtn').addEventListener('click', async () => {
 });
 
 /* =====================================================================
+   Theme
+   ===================================================================== */
+function setTheme(t, save = true) {
+  t = t === 'dark' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = t;
+  if (save) store.set('theme', t);
+  $('themeBtn').setAttribute('aria-label', t === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
+  qsa('meta[name="theme-color"]').forEach(m => { m.removeAttribute('media'); m.content = t === 'dark' ? '#08112A' : '#F5F7FB'; });
+}
+$('themeBtn').addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
+
+/* =====================================================================
+   The job: reset and import from a link
+   ===================================================================== */
+function setCountry(name, sel = $('country')) {
+  if (!name) return false;
+  const opt = [...sel.options].find(o => o.text.toLowerCase() === String(name).toLowerCase());
+  if (opt) { sel.value = opt.value || opt.text; return true; }
+  return false;
+}
+function clearJob() {
+  $('jd').value = ''; $('jdUrl').value = '';
+  $('oCompany').value = ''; $('oTitle').value = ''; $('oManager').value = '';
+  $('industry').value = ''; fillRoles('');
+  $('jdNote').hidden = true; state.captureId = null;
+  jdCount(); store.set('inputs', inputs()); updateStepper();
+}
+$('jdReset').addEventListener('click', () => {
+  const before = inputs();
+  if (!before.jd && !before.url && !before.options.company && !before.options.jobTitle) { toast('The job section is already empty.'); return; }
+  clearJob();
+  $('jdUrl').focus();
+  toast('Job details cleared.', false, 7000, { label: 'Undo', fn: () => { applyInputs(before); store.set('inputs', inputs()); updateStepper(); } });
+});
+async function fetchJob(url) {
+  let r;
+  try { r = await fetch(apiUrl('api/job'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) }); }
+  catch (_) { throw new Error('Ascend couldn’t reach its server to read the link. Paste the job description instead.'); }
+  let j = {}; try { j = await r.json(); } catch (_) {}
+  if (!r.ok) throw new Error((j.error && j.error.message) || 'That link couldn’t be read. Paste the job description instead.');
+  return j;
+}
+function showJobNote(el, j) {
+  const bits = [];
+  if (j.closed) bits.push('<strong>Heads up: this posting looks closed.</strong>');
+  bits.push(...(j.notes || []).map(esc));
+  const words = (j.jd || '').split(/\s+/).filter(Boolean).length;
+  if (words) bits.push(`Imported ${words.toLocaleString()} words${j.source ? ' from ' + esc(j.source) : ''}${j.location ? ' · ' + esc(j.location) : ''}${j.remote ? ' · remote' : ''}. Check it reads correctly.`);
+  el.innerHTML = bits.join(' ');
+  el.className = 'jdnote' + (j.closed ? ' warn' : '');
+  el.hidden = false;
+}
+$('jdLinkForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const url = $('jdUrl').value.trim();
+  if (!url) { toast('Paste the link to the job posting first.', true); $('jdUrl').focus(); return; }
+  const btn = $('jdFetch'); btn.disabled = true; btn.textContent = 'Reading…';
+  try {
+    const j = await fetchJob(url);
+    if (j.jd) $('jd').value = j.jd;
+    if (j.title) $('oTitle').value = j.title;
+    if (j.company) $('oCompany').value = j.company;
+    const ctry = j.country && setCountry(j.country);
+    $('jdUrl').value = j.url || url;
+    jdCount(); store.set('inputs', inputs()); updateStepper();
+    showJobNote($('jdNote'), j);
+    if (j.jd) toast(`Job imported${j.title ? ': ' + j.title : ''}.${ctry ? ' Country set to ' + j.country + '.' : ' Check the country.'}`);
+  } catch (err) {
+    $('jdNote').className = 'jdnote warn'; $('jdNote').textContent = err.message; $('jdNote').hidden = false;
+  } finally { btn.disabled = false; btn.textContent = 'Import'; }
+});
+
+/* =====================================================================
+   Job fit report (adapted from career-ops' A–G evaluation)
+   ===================================================================== */
+const strArr = (a, n = 12) => (Array.isArray(a) ? a : []).filter(x => typeof x === 'string' && x.trim()).map(x => x.trim()).slice(0, n);
+function cleanFit(f) {
+  if (!f || typeof f !== 'object') return null;
+  const score = Math.max(1, Math.min(5, Math.round((+f.score || 0) * 10) / 10));
+  if (!Number.isFinite(score) || !(+f.score)) return null;
+  return {
+    score,
+    rec: ['APPLY', 'STRETCH', 'SKIP'].includes(f.recommendation) ? f.recommendation : (score >= 4 ? 'APPLY' : score >= 3 ? 'STRETCH' : 'SKIP'),
+    roleSummary: String(f.roleSummary || '').trim(), archetype: String(f.archetype || '').trim(),
+    match: (Array.isArray(f.match) ? f.match : []).filter(m => m && m.req).slice(0, 12).map(m => ({
+      req: String(m.req), w: [1, 2, 3].includes(+m.weight) ? +m.weight : 2,
+      source: ['stated', 'implied', 'estimate'].includes(m.source) ? m.source : 'stated',
+      status: ['strong', 'partial', 'gap'].includes(m.status) ? m.status : 'partial', note: String(m.note || '')
+    })),
+    level: String(f.level || '').trim(), comp: String(f.comp || '').trim(),
+    angles: strArr(f.angles), blockers: strArr(f.blockers), legitimacy: strArr(f.legitimacy), titles: strArr(f.titles), upskill: strArr(f.upskill)
+  };
+}
+const REC_LABEL = { APPLY: 'Apply', STRETCH: 'Stretch — apply with a strong angle', SKIP: 'Probably skip' };
+function fitMarkup(f) {
+  const L = [];
+  L.push(`## Fit score: ${f.score.toFixed(1)} / 5 — ${REC_LABEL[f.rec]}`);
+  if (f.roleSummary) L.push(f.roleSummary);
+  if (f.archetype) L.push('Role type: ' + f.archetype);
+  if (f.blockers.length) { L.push('', '## Possible blockers'); f.blockers.forEach(b => L.push('- ' + b)); }
+  if (f.match.length) {
+    L.push('', '## How your CV matches');
+    const ST = { strong: 'Strong', partial: 'Partial', gap: 'Gap' }, W = { 3: 'must-have', 2: 'preferred', 1: 'nice to have' };
+    f.match.forEach(m => L.push(`- **${ST[m.status]}** — ${m.req} (${W[m.w]}${m.source !== 'stated' ? ', ' + m.source : ''})${m.note ? ': ' + m.note : ''}`));
+  }
+  if (f.level) L.push('', '## Level strategy', f.level);
+  if (f.comp) L.push('', '## Pay outlook (estimate — verify locally)', f.comp);
+  if (f.angles.length) { L.push('', '## Angles to lead with'); f.angles.forEach(a => L.push('- ' + a)); }
+  if (f.upskill.length) { L.push('', '## Closing the gaps'); f.upskill.forEach(a => L.push('- ' + a)); }
+  if (f.legitimacy.length) { L.push('', '## About the posting'); f.legitimacy.forEach(a => L.push('- ' + a)); }
+  if (f.titles.length) { L.push('', '## Also search for'); L.push(f.titles.join(' | ')); }
+  return L.join('\n');
+}
+function renderFit() {
+  const f = state.run && state.run.fit;
+  $('fitCard').hidden = !f;
+  $('verdictCard').parentNode.classList.toggle('three', !!f);
+  if (!f) return;
+  $('fitScore').textContent = f.score.toFixed(1);
+  $('fitRec').textContent = REC_LABEL[f.rec];
+  $('fitRec').className = 'rec r-' + f.rec;
+  $('fitArch').textContent = f.archetype;
+  $('fitBlock').hidden = !f.blockers.length;
+  $('fitBlock').textContent = f.blockers.length ? `⚠ ${f.blockers.length} possible blocker${f.blockers.length > 1 ? 's' : ''}` : '';
+}
+$('fitCard').addEventListener('click', () => { commitEdit(); state.doc = 'fit'; renderPaper(); $('paperWrap').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' }); });
+
+/* =====================================================================
+   ATS check (deterministic, runs on the current CV text)
+   ===================================================================== */
+function atsChecks(run) {
+  const lines = markupLines(run.docs.cv || '', 'md');
+  if (!lines.length) return [];
+  const out = [], add = (ok, text) => out.push({ ok, text });
+  const ct = lines.filter(l => l.t === 'ct').map(l => l.s).join(' ');
+  const email = /[\w.+-]+@[\w-]+\.[\w.-]+/.test(ct), phone = /\+?\d[\d\s().-]{6,}\d/.test(ct);
+  add(email && phone, email && phone ? 'Email and phone are in the header' : 'Header is missing ' + [email ? '' : 'an email', phone ? '' : 'a phone number'].filter(Boolean).join(' and '));
+  add(lines.some(l => l.t === 'hl'), lines.some(l => l.t === 'hl') ? 'Role-targeted headline under your name' : 'Add a headline under your name that mirrors the job title');
+  const heads = lines.filter(l => l.t === 'h2').map(l => plain(l.s).toLowerCase());
+  const need = [['experience', /experience|employment|work history|career/], ['education', /education|qualification|academic/], ['skills', /skill|competenc|expertise/], ['summary', /summary|profile|objective/]];
+  const missing = need.filter(([, re]) => !heads.some(h => re.test(h))).map(([n]) => n);
+  add(!missing.length, missing.length ? 'Missing standard section: ' + missing.join(', ') : 'Standard section headings ATS systems recognise');
+  const years = lines.filter(l => l.t === 'h3').map(l => { const m = plain(l.s).match(/\b(19|20)\d{2}\b/); return m ? +m[0] : null; }).filter(Boolean);
+  const ordered = years.every((y, i) => i === 0 || y <= years[i - 1]);
+  add(ordered, ordered ? 'Roles in reverse-chronological order' : 'Roles aren’t in reverse-chronological order');
+  const fmts = new Set(lines.filter(l => l.t === 'h3').map(l => /\b\d{1,2}\/\d{4}\b/.test(l.s) ? 'num' : /\b[A-Z][a-z]{2,8}\.? \d{4}\b/.test(l.s) ? 'month' : /\b\d{4}\b/.test(l.s) ? 'year' : 'none').filter(x => x !== 'none'));
+  add(fmts.size <= 1, fmts.size <= 1 ? 'Dates use one consistent format' : 'Dates mix formats — use one (e.g. “Jan 2021 – Present”)');
+  const body = lines.filter(l => l.t === 'li' || l.t === 'p').map(l => plain(l.s));
+  const fp = body.filter(t => /(^|\s)(I|my|me|I’m|I've|I'm)(\s|$|[,.])/.test(t)).length;
+  add(!fp, fp ? `${fp} line${fp > 1 ? 's use' : ' uses'} “I” or “my” — CVs read better without first person` : 'No first-person pronouns');
+  const long = lines.filter(l => l.t === 'li' && plain(l.s).length > 230).length;
+  add(!long, long ? `${long} bullet${long > 1 ? 's run' : ' runs'} past two lines — tighten so the result is seen first` : 'Bullets are short enough to scan');
+  const words = linesToText(lines, 'md').split(/\s+/).filter(Boolean).length;
+  const pages = Math.max(1, Math.round((words / 480) * 2) / 2);
+  const c = run.inputs.country || '';
+  const max = /United States/.test(c) ? 2 : /Qatar|Emirates|Saudi|Bahrain|Kuwait|Oman|Australia|New Zealand|India|Pakistan/.test(c) ? 3 : 2;
+  add(pages <= max, pages <= max ? `About ${pages} page${pages > 1 ? 's' : ''} — right for ${c || 'most markets'}` : `About ${pages} pages — recruiters in ${c} usually expect ${max} or fewer`);
+  const nCv = norm(linesToText(lines, 'md'));
+  const mustMiss = (run.keywords || []).filter(k => k.w === 3 && !kwHit(nCv, k)).map(k => k.term);
+  if ((run.keywords || []).length) add(!mustMiss.length, mustMiss.length ? `${mustMiss.length} must-have keyword${mustMiss.length > 1 ? 's' : ''} missing: ${mustMiss.slice(0, 3).join(', ')}${mustMiss.length > 3 ? '…' : ''}` : 'Every must-have keyword appears');
+  const emoji = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(run.docs.cv || '');
+  add(!emoji, emoji ? 'Remove emoji and symbols — some ATSs garble them' : 'Plain text, no graphics, tables or emoji');
+  return out;
+}
+function renderAtsCheck() {
+  const run = state.run;
+  const items = run && run.docs.cv ? atsChecks(run) : [];
+  $('atsCheckCard').hidden = !items.length;
+  const pass = items.filter(i => i.ok).length;
+  $('atsCheckCt').textContent = items.length ? `${pass} of ${items.length} passed` : '';
+  $('atsCheck').innerHTML = items.sort((a, b) => a.ok - b.ok).map(i => `<li class="${i.ok ? 'ok' : 'no'}">${esc(i.text)}</li>`).join('');
+}
+
+/* =====================================================================
+   Offer & negotiation prep (adapted from career-ops' negotiation scripts)
+   ===================================================================== */
+$('offerEmpty').addEventListener('submit', async e => {
+  e.preventDefault();
+  commitEdit();
+  const run = state.run; if (!run || state.busy || !run.docs.cv) return;
+  state.abort = new AbortController();
+  setBusy(true);
+  $('offerEmpty').hidden = true;
+  $('veil').hidden = false; $('veilText').textContent = 'Preparing your negotiation plan…';
+  const i = run.inputs;
+  try {
+    const text = await streamTask({ task: 'offer', cv: run.docs.cv, jd: i.jd, offer: $('offerIn').value.trim(), target: $('targetIn').value.trim(), country: i.country, industry: i.industry, role: i.role, options: i.options }, null, state.abort.signal);
+    const S = sections(text);
+    if (S.ERROR != null && !S.OFFER) throw new Error(S.ERROR.split('\n')[0]);
+    if (!S.OFFER) throw new Error('The AI reply was empty. Please try again.');
+    run.docs.offer = run.original.offer = S.OFFER;
+    saveRun(run);
+    toast('Negotiation prep is ready. It includes estimates — check them against local salary data.');
+  } catch (err) {
+    if (err.name === 'AbortError') toast('Cancelled.'); else { toast(err.message, true, 7000); handleAuthError(err); }
+  } finally { $('veil').hidden = true; setBusy(false); state.abort = null; renderPaper(); }
+});
+
+/* =====================================================================
+   Story bank (STAR+R stories collected across interview kits)
+   ===================================================================== */
+function storiesList() { return store.get('stories', []); }
+function renderStoryCount() { $('storyCount').textContent = storiesList().length; }
+function mergeStories(arr, run) {
+  if (!Array.isArray(arr)) return 0;
+  const list = storiesList();
+  const key = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const have = new Set(list.map(x => key(x.title)));
+  const v = run.verdict || {}, o = run.inputs.options || {};
+  let added = 0;
+  arr.filter(x => x && x.title && x.action).forEach(x => {
+    if (have.has(key(x.title))) return;
+    have.add(key(x.title)); added++;
+    list.unshift({ id: uid(), title: String(x.title), situation: String(x.situation || ''), task: String(x.task || ''), action: String(x.action || ''),
+      result: String(x.result || ''), reflection: String(x.reflection || ''), skills: strArr(x.skills, 8),
+      job: o.jobTitle || v.jobTitle || '', company: o.company || v.company || '', created: Date.now() });
+  });
+  let trimmed = list.slice(0, 80);
+  while (trimmed.length && !store.set('stories', trimmed)) trimmed.pop();
+  renderStoryCount();
+  return added;
+}
+function storyText(x) {
+  return `${x.title}\nSituation: ${x.situation}\nTask: ${x.task}\nAction: ${x.action}\nResult: ${x.result}\nReflection: ${x.reflection}${x.skills.length ? '\nProves: ' + x.skills.join(', ') : ''}`;
+}
+function renderStories() {
+  const q = ($('sSearch').value || '').trim().toLowerCase();
+  const all = storiesList();
+  const list = q ? all.filter(x => storyText(x).toLowerCase().includes(q)) : all;
+  if (!all.length) {
+    $('storyList').innerHTML = `<div class="empty"><div class="dic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M9 7h6"/></svg></div>
+      <h3>No stories yet</h3><p>Build an interview kit for any application and Ascend will save 4–6 STAR+R stories from your real experience here, ready to reuse.</p></div>`;
+    return;
+  }
+  if (!list.length) { $('storyList').innerHTML = '<p class="note" style="text-align:center;padding:30px">No stories match.</p>'; return; }
+  $('storyList').innerHTML = list.map(x => `<article class="story" data-id="${x.id}">
+    <header><h3>${esc(x.title)}</h3><span class="hint">${esc([x.job, x.company].filter(Boolean).join(' · '))}</span></header>
+    <dl>
+      <dt>Situation</dt><dd>${esc(x.situation)}</dd><dt>Task</dt><dd>${esc(x.task)}</dd>
+      <dt>Action</dt><dd>${esc(x.action)}</dd><dt>Result</dt><dd>${esc(x.result)}</dd>
+      <dt>Reflection</dt><dd>${esc(x.reflection)}</dd>
+    </dl>
+    <footer><div class="chips">${x.skills.map(k => `<span class="chip in">${esc(k)}</span>`).join('')}</div>
+      <span class="sp"></span><button class="ghost sm" data-copy>Copy</button><button class="ghost sm danger" data-sdel>Delete</button></footer>
+  </article>`).join('');
+}
+$('storyList').addEventListener('click', async e => {
+  const card = e.target.closest('.story'); if (!card) return;
+  const x = storiesList().find(s => s.id === card.dataset.id); if (!x) return;
+  if (e.target.closest('[data-copy]')) { try { await navigator.clipboard.writeText(storyText(x)); toast('Story copied.'); } catch (_) {} }
+  if (e.target.closest('[data-sdel]')) {
+    const list = storiesList().filter(s => s.id !== x.id); store.set('stories', list); renderStories(); renderStoryCount();
+    toast('Story deleted.', false, 7000, { label: 'Undo', fn: () => { store.set('stories', [x].concat(storiesList())); renderStories(); renderStoryCount(); } });
+  }
+});
+$('sSearch').addEventListener('input', debounce(renderStories, 200));
+qsa('.subtabs button').forEach(b => b.addEventListener('click', () => {
+  qsa('.subtabs button').forEach(x => x.setAttribute('aria-selected', String(x === b)));
+  $('sub-apps').hidden = b.dataset.sub !== 'apps';
+  $('sub-stories').hidden = b.dataset.sub !== 'stories';
+  if (b.dataset.sub === 'stories') renderStories();
+}));
+
+/* =====================================================================
+   Save a job for later (career-ops "capture")
+   ===================================================================== */
+$('captureBtn').addEventListener('click', () => {
+  $('capCountry').innerHTML = $('country').innerHTML;
+  $('capCountry').value = $('country').value;
+  ['capUrl', 'capTitle', 'capCo', 'capJd'].forEach(id => $(id).value = '');
+  $('capNote').hidden = true;
+  $('capDlg').showModal();
+});
+$('capLinkForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const url = $('capUrl').value.trim(); if (!url) return;
+  const btn = $('capFetch'); btn.disabled = true; btn.textContent = 'Reading…';
+  try {
+    const j = await fetchJob(url);
+    $('capJd').value = j.jd || ''; $('capTitle').value = j.title || ''; $('capCo').value = j.company || '';
+    if (j.country) setCountry(j.country, $('capCountry'));
+    $('capUrl').value = j.url || url;
+    showJobNote($('capNote'), j);
+  } catch (err) { $('capNote').className = 'jdnote warn'; $('capNote').textContent = err.message; $('capNote').hidden = false; }
+  finally { btn.disabled = false; btn.textContent = 'Import'; }
+});
+$('capSave').addEventListener('click', () => {
+  const jd = $('capJd').value.trim(), title = $('capTitle').value.trim(), co = $('capCo').value.trim();
+  if (!jd && !$('capUrl').value.trim()) { toast('Add a link or paste the job description.', true); return; }
+  const run = {
+    id: uid(), created: Date.now(), updated: Date.now(), captured: true, status: 'saved', appliedAt: '', followUp: '', notes: '',
+    inputs: { jd, url: $('capUrl').value.trim(), country: $('capCountry').value, industry: '', role: '',
+      options: { company: co, jobTitle: title, manager: '', length: 'auto', seniority: 'auto', tone: 'confident', language: 'English' } },
+    verdict: { jobTitle: title, company: co }, keywords: [], docs: {}, original: {}
+  };
+  saveRun(run, { current: false });
+  $('capDlg').close();
+  renderRuns();
+  toast('Saved to Applications. Press “Tailor CV” on it when you’re ready.');
+});
+
+/* Installable app (not inside the native apps, which have their own shell) */
+if ('serviceWorker' in navigator && !isNative() && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+
+/* =====================================================================
    Sample (fictional candidate and employer)
    ===================================================================== */
 const SAMPLE_CV = `LAYLA HADDAD
@@ -1546,14 +1976,16 @@ $('country').addEventListener('change', updateStepper);
   renderCv();
   renderSavedCount();
   const cur = store.get('current', null);
-  const r = cur && runsList().find(x => x.id === cur);
+  const r = cur && runsList().find(x => x.id === cur && !x.captured);
   if (r) {
     state.run = r; r.original = r.original || Object.assign({}, r.docs);
     $('results').hidden = false;
-    renderVerdict(); renderScore(); renderPaper();
+    renderVerdict(); renderFit(); renderScore(); renderPaper();
   }
   updateStepper();
   checkServer();
+  renderStoryCount();
+  setTheme(document.documentElement.dataset.theme || 'light', false);
   const h = (location.hash || '').slice(1);
   if (MODES.includes(h) && h !== 'studio') setMode(h, { scroll: false });
 })();

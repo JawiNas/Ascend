@@ -1,0 +1,12 @@
+{
+  "appId": "com.jawinas.ascend",
+  "appName": "Ascend",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false,
+    "adjustMarginsForEdgeToEdge": "force"
+  },
+  "ios": {
+    "contentInset": "never"
+  }
+}

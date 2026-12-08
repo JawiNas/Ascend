@@ -93,9 +93,10 @@ ${settingsBlock(b)}
 
 ${cv.kind === 'images' ? 'The candidate\'s current CV is in the attached page image(s). Read it carefully, including small print.\n\n' : ''}YOUR TASK
 1. Screen the candidate's ORIGINAL CV against this job exactly as you would in 6 seconds, and give your honest verdict.
-2. Map the job description's ATS keywords.
-3. Rewrite the ENTIRE CV to survive those brutal 6 seconds and rank highly in the ATS.
-4. Write a tailored cover letter and a short recruiter/hiring-manager message.
+2. Evaluate the job fit in depth (should this person apply at all, and how).
+3. Map the job description's ATS keywords.
+4. Rewrite the ENTIRE CV to survive those brutal 6 seconds and rank highly in the ATS.
+5. Write a tailored cover letter and a short recruiter/hiring-manager message.
 
 THE 6-SECOND TEST — the top third of page one decides everything:
 - Directly under the name, a role-targeted headline that mirrors the job title.
@@ -112,11 +113,16 @@ ATS RULES
 
 ${COUNTRY_NOTES}
 
-OUTPUT FORMAT — reply with exactly these five sections, in this order, each starting with its marker on its own line. Write nothing before the first marker and nothing after the last section.
+OUTPUT FORMAT — reply with exactly these six sections, in this order, each starting with its marker on its own line. Write nothing before the first marker and nothing after the last section.
 
 @@@VERDICT@@@
 One JSON object:
 {"decision":"ADVANCE"|"MAYBE"|"REJECT","headline":"your blunt one-sentence first impression of the ORIGINAL CV, in recruiter voice","reasons":["3–5 specific reasons for that decision"],"fixes":["4–6 concrete changes your rewrite makes"],"verify":["anything in the rewrite the candidate must double-check before sending — rephrased claims, inferred skills, dates you normalised; [] if none"],"company":"hiring company name or \\"\\"","jobTitle":"job title from the advert"}
+
+@@@FIT@@@
+One JSON object evaluating whether this candidate should apply:
+{"score":4.1,"recommendation":"APPLY"|"STRETCH"|"SKIP","roleSummary":"2 sentences: what the job really is, level, team, what success looks like","archetype":"short label for the kind of role, e.g. 'AML investigations lead'","match":[{"req":"a requirement from the advert","weight":3,"source":"stated"|"implied"|"estimate","status":"strong"|"partial"|"gap","note":"one short line of evidence from the CV or what is missing"}],"level":"level strategy: is the candidate under-, right- or over-levelled, and how to pitch their level","comp":"compensation outlook for this role, country and seniority as an ESTIMATED range with currency, clearly labelled as an estimate to verify against local salary surveys — or 'Not enough information' if you cannot estimate responsibly","angles":["3 personalisation angles to use in the cover letter and interview, grounded in the CV and the advert"],"blockers":["hard blockers only: explicit no-visa-sponsorship or citizenship/residency requirement the candidate may not meet, a mandatory licence, security clearance or language the CV lacks; [] if none"],"legitimacy":["neutral observations about the posting itself — e.g. very vague duties, no salary where pay transparency is normal, signs of an evergreen or reposted advert; observations, not verdicts; [] if nothing notable"],"titles":["4–6 adjacent job titles this candidate should also search for"],"upskill":["for each important gap: the gap → a concrete way to close it (a certification, course or project)"]}
+score is 1.0–5.0 with one decimal: 4.5+ only when nearly every hard requirement is strongly evidenced; 4.0–4.4 strong, apply; 3.0–3.9 stretch; below 3.0 usually skip. A requirement whose weight you had to estimate can never lift the score into the top band. Include 6–10 rows in match, hard requirements first.
 
 @@@KEYWORDS@@@
 One JSON array of the 15–30 most important ATS keywords and phrases in the job description:
@@ -131,13 +137,14 @@ ${MARKUP}
 The cover letter as plain text, paragraphs separated by a blank line, at most 350 words, specific to this company and role, using the correct salutation and sign-off conventions for the country, signed with the candidate's name. No placeholders in square brackets unless information is genuinely missing.
 
 @@@MESSAGE@@@
-A 90–130 word LinkedIn/email message to the recruiter or hiring manager. First line "Subject: ...", then a blank line, then the message. Warm, specific, ends with a clear ask.`;
+A 90–130 word LinkedIn/email message to the recruiter or hiring manager. First line "Subject: ...", then a blank line, then the message. Warm, specific, ends with a clear ask.
+Then a blank line, a line "LinkedIn connection note (under 300 characters):", and the note itself on the next line — at most 300 characters including spaces, specific to the role, no greeting fluff.`;
 
   content.push({ type: 'text', text: instructions });
   return {
     system: persona(b),
     messages: [{ role: 'user', content }],
-    max_tokens: 16000,
+    max_tokens: 20000,
     effort: 'medium'
   };
 }
@@ -161,7 +168,7 @@ ${settingsBlock(b)}
 
 Prepare this candidate for the interview and for LinkedIn. Use only experience that is in the CV.
 
-Reply with exactly these three sections, each starting with its marker on its own line, nothing before the first marker:
+Reply with exactly these four sections, each starting with its marker on its own line, nothing before the first marker:
 
 @@@INTERVIEW@@@
 Ascend markup:
@@ -186,11 +193,15 @@ Ascend markup, three short ready-to-send emails, each under its own "## " headin
 ## Thank-you note — send within 24 hours of the interview
 ## Follow-up — one week after applying with no reply
 ## Follow-up — after the interview if you've heard nothing in 7–10 days
-Under each heading: one line "Subject: ...", then the email body as plain lines (one paragraph per line), 70–140 words, specific to this role and company, polite and confident, never pushy. Use "[Interviewer name]" only where a name is genuinely unknown. Sign with the candidate's name.`;
+Under each heading: one line "Subject: ...", then the email body as plain lines (one paragraph per line), 70–140 words, specific to this role and company, polite and confident, never pushy. Use "[Interviewer name]" only where a name is genuinely unknown. Sign with the candidate's name.
+
+@@@STORIES@@@
+One JSON array of 4–6 interview stories in STAR+R form, drawn ONLY from real experience in the CV, choosing the stories that best prove this job's top requirements:
+[{"title":"short memorable name","situation":"1–2 sentences","task":"1 sentence","action":"2–3 sentences, first person","result":"1–2 sentences with the real numbers from the CV","reflection":"1 sentence: what you learned or would do differently","skills":["3–5 skills or keywords this story proves"]}]`;
   return {
     system: persona(b),
     messages: [{ role: 'user', content: text }],
-    max_tokens: 14000,
+    max_tokens: 16000,
     effort: 'medium'
   };
 }
@@ -199,13 +210,18 @@ Under each heading: one line "Subject: ...", then the email body as plain lines 
 const DOC_NAMES = {
   cv: 'CV (Ascend markup)', cover: 'cover letter (plain text paragraphs)', msg: 'recruiter message (plain text, first line "Subject: ...")',
   interview: 'interview preparation notes (Ascend markup)', linkedin: 'LinkedIn profile copy (Ascend markup)',
-  followup: 'thank-you and follow-up emails (Ascend markup)'
+  followup: 'thank-you and follow-up emails (Ascend markup)',
+  fit: 'job fit report (Ascend markup)', offer: 'offer and negotiation prep (Ascend markup)'
 };
 function refineTask(b) {
   const doc = pick(b.doc, Object.keys(DOC_NAMES), null);
   if (!doc) throw new BadInput('Unknown document.');
   const current = str(b.current, 40000);
-  const instruction = str(b.instruction, 600);
+  const addKw = doc === 'cv' && b.confirmed === true && Array.isArray(b.addKeywords)
+    ? b.addKeywords.map(k => str(k, 80)).filter(Boolean).slice(0, 15) : [];
+  const instruction = addKw.length
+    ? `Weave these keywords into the CV. The candidate has read a disclaimer and CONFIRMED that they genuinely have this experience: ${addKw.map(k => '"' + k + '"').join(', ')}. Use each keyword in the job description's exact wording. Put every one in Core Skills, and also into the existing role bullet or summary sentence where it most plausibly belongs, rephrasing that bullet naturally. Do not create new roles, employers, dates, certifications or numbers.`
+    : str(b.instruction, 600);
   if (current.length < 20) throw new BadInput('There is nothing to refine yet.');
   if (instruction.length < 2) throw new BadInput('Tell Ascend what to change.');
   const jd = str(b.jd, 40000);
@@ -221,7 +237,7 @@ ${settingsBlock(b)}
 Revise the ${DOC_NAMES[doc]} following this instruction from the candidate:
 """${instruction}"""
 
-Keep everything that the instruction doesn't ask you to change. Keep the same format${['cv', 'interview', 'linkedin', 'followup'].includes(doc) ? ' and Ascend markup' : ''}. Never add facts that are not in the current document${sourceCv ? ' or the original CV source' : ''}.
+Keep everything that the instruction doesn't ask you to change. Keep the same format${['cv', 'interview', 'linkedin', 'followup'].includes(doc) ? ' and Ascend markup' : ''}. Never add facts that are not in the current document${sourceCv ? ' or the original CV source' : ''}${addKw.length ? ', apart from the confirmed keywords above' : ''}.
 ${doc === 'cv' ? '\n' + MARKUP + '\n' : ''}
 Reply with the marker @@@DOC@@@ on its own line followed by the complete revised document, and nothing else.`;
   return {
@@ -232,12 +248,62 @@ Reply with the marker @@@DOC@@@ on its own line followed by the complete revised
   };
 }
 
+/* ---------------- task: offer & negotiation prep ---------------- */
+function offerTask(b) {
+  const cvDoc = str(b.cv, 40000);
+  const jd = str(b.jd, 40000);
+  if (cvDoc.length < 120 || jd.length < 80) throw new BadInput('Generate your CV first, then build the negotiation prep.');
+  const offer = str(b.offer, 2000), target = str(b.target, 300);
+  const text = `<job_description>
+${jd}
+</job_description>
+
+<candidate_cv>
+${cvDoc}
+</candidate_cv>
+
+<settings>
+${settingsBlock(b)}
+</settings>
+
+<offer_details>${offer || 'No offer yet — prepare for the salary conversation.'}</offer_details>
+<candidate_target>${target || 'Not stated.'}</candidate_target>
+
+Prepare this candidate to negotiate pay and terms for this role, the way a seasoned recruiter coaching a candidate would. Be specific to the country's norms (e.g. GCC packages with housing/transport allowances, end-of-service gratuity and notice periods; North American base + bonus + equity; European statutory benefits).
+
+Reply with the marker @@@OFFER@@@ on its own line, then Ascend markup with these sections:
+## Your negotiating position
+3–5 "- " bullets: the leverage this CV gives them for THIS role, and the weak points to be ready for.
+## Salary framework
+"- " bullets: a market range ESTIMATE (clearly labelled as an estimate to verify on local salary surveys and with recruiters), then anchor / target / walk-away numbers with one line of reasoning each. If there is not enough information, say what to find out and how.
+## What to say
+### When asked for salary expectations
+A short script, as plain lines.
+### When the first offer arrives
+A short script.
+### Pushing back on a low or location-discounted offer
+A short script.
+### Using a competing offer or process (only if genuinely true)
+A short script.
+## Beyond base pay
+"- " bullets: the other levers worth negotiating in this country (allowances, bonus, sign-on, relocation, visa/sponsorship, title, start date, flexibility, training budget).
+## Offer and contract checklist
+"- " bullets of clauses to read carefully before signing (probation, notice period, non-compete / non-solicit, bonus clawback, relocation repayment, visa sponsorship terms, IP, termination). End with one plain line: "This is not legal advice — for anything unclear, ask an employment lawyer before signing."`;
+  return {
+    system: persona(b),
+    messages: [{ role: 'user', content: text }],
+    max_tokens: 8000,
+    effort: 'medium'
+  };
+}
+
 function buildTask(body) {
   const b = body && typeof body === 'object' ? body : {};
   switch (b.task) {
     case 'rewrite': return rewriteTask(b);
     case 'kit': return kitTask(b);
     case 'refine': return refineTask(b);
+    case 'offer': return offerTask(b);
     default: throw new BadInput('Unknown task.');
   }
 }

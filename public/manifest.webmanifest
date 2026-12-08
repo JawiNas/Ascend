@@ -1,0 +1,17 @@
+{
+  "name": "Ascend — CV screening & rebuild",
+  "short_name": "Ascend",
+  "description": "Screen your CV like a senior recruiter, rebuild it for each job, and track every application.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F5F7FB",
+  "theme_color": "#0F766E",
+  "orientation": "any",
+  "categories": ["productivity", "business"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

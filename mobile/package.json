@@ -1,0 +1,22 @@
+{
+  "name": "ascend-mobile",
+  "private": true,
+  "version": "4.0.0",
+  "description": "Ascend for Android and iOS (Capacitor shell around the web app; AI calls go to the hosted Ascend server).",
+  "scripts": {
+    "prepare-www": "node scripts/prepare-www.js",
+    "android": "npm run prepare-www && npx cap sync android && npx cap open android",
+    "ios": "npm run prepare-www && npx cap sync ios && npx cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "7.6.11",
+    "@capacitor/core": "7.6.11",
+    "@capacitor/filesystem": "7.1.9",
+    "@capacitor/ios": "7.6.11",
+    "@capacitor/share": "7.0.4"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "3.0.5",
+    "@capacitor/cli": "7.6.11"
+  }
+}

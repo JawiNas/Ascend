@@ -17,16 +17,35 @@ Ascend screens a CV the way a senior compliance and financial-crime recruiter do
 - Export to **PDF** or **Word**; copy to clipboard
 - **Load a sample** to try it without a real CV
 
+**Job fit report** (adapted from career-ops)
+- 1–5 fit score with Apply / Stretch / Skip, requirement-by-requirement match, level strategy, pay outlook (estimate), possible blockers (e.g. no visa sponsorship), observations about the posting, adjacent titles to search, and how to close each gap
+- Import a job straight from its link (company careers pages, Greenhouse, Lever, Workday and most job boards); closed or expired postings are flagged
+- Pick missing ATS keywords and add them to the CV after confirming you genuinely have that experience
+- ATS check: contact details, headline, standard headings, date order and format, first person, bullet length, page count for the country, must-have keywords
+- LinkedIn connection note (under 300 characters) with every recruiter message
+- Negotiation prep: position, anchor / target / walk-away, word-for-word scripts, country-specific extras, contract checklist
+
 **Applications tracker**
 - Every tailored application is saved on the device with its documents
 - Status (Drafted, Applied, Interviewing, Offer, Rejected, Withdrawn), applied date, follow-up date and notes
 - Follow-up reminders flag applications that have gone quiet
+- Save a job for later from its link, then tailor when ready
+- Follow-up cadence: a reminder a week after applying, thank-you and check-in after interviews
+- Interview rate and which fit scores lead to interviews
+- Story bank: STAR+R interview stories collected from every interview kit
 - Search, filter, and export to CSV
 
 **PDF merger**
 - Combine PDFs and images in any order into one PDF, optionally on A4
 - Shrink to a quality level or to a size limit (e.g. 2 MB) for email or portals
 - Runs entirely in the browser
+
+**Light and dark mode**, installable from the browser (Add to Home Screen / Install app).
+
+## Other ways to run it
+
+- **On your own computer (Windows / Mac / Linux):** see `local/README.txt`. Needs Node.js 18+; double-click the Start script.
+- **Android and iPhone apps:** built automatically on GitHub — see `mobile/README.md` and the repository's Releases page.
 
 ## Project layout
 
@@ -37,9 +56,13 @@ public/assets/app.js     app logic (runs in the browser)
 public/vendor/           PDF/Word libraries, self-hosted (CDN fallback)
 api/generate.js          POST /api/generate — builds the prompt, streams Claude's reply
 api/health.js            GET  /api/health   — tells the page whether a server key is set
+api/job.js               POST /api/job      — reads a job posting from its link
 api/_prompts.js          all prompts live on the server
 api/_lib.js              shared helpers: key handling, rate limits, error messages
 vercel.json              function time limits and security headers
+local/                   server and start scripts for running on your own computer
+mobile/                  Android / iOS app shell (Capacitor) and its build settings
+.github/workflows/       builds the phone apps and publishes them to Releases
 ```
 
 ## Deploying on Vercel

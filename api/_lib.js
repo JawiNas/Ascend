@@ -45,6 +45,23 @@ function accessOk(req) {
   return crypto.timingSafeEqual(a, b);
 }
 
+/* The Android/iOS apps run the page from a local origin and call this
+   server across origins. Only those app origins are allowed. Returns
+   true when it has answered a preflight request. */
+const APP_ORIGINS = ['capacitor://localhost', 'ionic://localhost', 'https://localhost', 'http://localhost'];
+function cors(req, res) {
+  const o = String(req.headers.origin || '');
+  if (APP_ORIGINS.includes(o)) {
+    res.setHeader('Access-Control-Allow-Origin', o);
+    res.setHeader('Access-Control-Allow-Headers', 'content-type, x-user-key, x-access-code');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Max-Age', '86400');
+  }
+  res.setHeader('Vary', 'Origin');
+  if (req.method === 'OPTIONS') { res.statusCode = 204; res.end(); return true; }
+  return false;
+}
+
 function sendJson(res, status, obj) {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -114,6 +131,6 @@ async function callAnthropic({ key, task, stream, signal }) {
 }
 
 module.exports = {
-  MODEL, rateLimited, clientIp, getKey, accessOk, sendJson, fail,
+  MODEL, rateLimited, clientIp, getKey, accessOk, sendJson, fail, cors,
   friendlyUpstream, callAnthropic, buildBody
 };

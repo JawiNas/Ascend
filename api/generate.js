@@ -12,6 +12,7 @@ const L = require('./_lib');
 const { buildTask, BadInput } = require('./_prompts');
 
 module.exports = async (req, res) => {
+  if (L.cors(req, res)) return;
   if (req.method !== 'POST') return L.fail(res, 405, 'method', 'Use POST.');
   if (!L.accessOk(req)) return L.fail(res, 401, 'access', 'This Ascend site needs an access code. Enter it in Settings.');
 
